@@ -51,8 +51,7 @@ function PopupCard({ e }: { e: Estructura }) {
   const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
   const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}`;
   return (
-    <div className="estpop">
-      <span className="estpop-accent" style={{ backgroundColor: color }} aria-hidden="true" />
+    <div className="estpop" style={{ borderLeft: `4px solid ${color}` }}>
       <div className="estpop-body">
         <div className="estpop-cat">
           <CatIcon size={13} />

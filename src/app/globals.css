@@ -182,12 +182,12 @@
 }
 
 .estpop { position: relative; width: 100%; }
-.estpop-accent { display: block; height: 4px; width: 100%; }
-.estpop-body { padding: 12px 14px 14px; }
+.estpop-body { padding: 13px 15px 15px; }
 .estpop-cat {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-right: 22px; /* deja libre el botón de cierre */
   color: #64748b;
   font-size: 11px;
 }
