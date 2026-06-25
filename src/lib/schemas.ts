@@ -1,0 +1,369 @@
+import { z } from "zod";
+import {
+  CONDICION_VIVIENDA,
+  CONDICIONES_MEDICAS,
+  DIAS_RESTANTES,
+  DONDE_ESTA,
+  ESTADO_EQUIPO,
+  NECESIDADES,
+  type Option,
+  RELACION,
+  SEVERIDAD_LESION,
+  SEXO,
+  TIPO_EQUIPO,
+} from "./constants";
+
+/* -------------------------------------------------------------------------- */
+/* Field helpers                                                              */
+/* -------------------------------------------------------------------------- */
+
+const values = (opts: readonly Option[]) => opts.map((o) => o.value);
+
+/** A required <select>: empty string fails with a Spanish message. */
+function requiredSelect(opts: readonly Option[], msg = "Selecciona una opción") {
+  const allowed = values(opts);
+  return z.string().refine((v) => allowed.includes(v), { message: msg });
+}
+
+/** An optional <select>: empty is fine, otherwise must be a known value. */
+function optionalSelect(opts: readonly Option[]) {
+  const allowed = values(opts);
+  return z
+    .string()
+    .optional()
+    .refine((v) => !v || allowed.includes(v), { message: "Valor inválido" });
+}
+
+/** A multi-select / checkbox group. */
+function multiSelect(opts: readonly Option[]) {
+  const allowed = values(opts);
+  return z.array(z.string().refine((v) => allowed.includes(v)));
+}
+
+/** Optional integer coming from a possibly-empty text/number input. */
+const optionalInt = (max = 1_000_000) =>
+  z
+    .preprocess(
+      (v) => (v === "" || v == null ? undefined : v),
+      z.coerce.number().int().min(0).max(max),
+    )
+    .optional();
+
+/** Optional float (used for GPS coordinates / accuracy). */
+const optionalFloat = z
+  .preprocess(
+    (v) => (v === "" || v == null ? undefined : v),
+    z.coerce.number(),
+  )
+  .optional();
+
+const count = z.coerce.number().int().min(0);
+
+const cedulaRegex = /^[VE]-?\d{5,9}$/i;
+
+const cedulaRequired = z
+  .string()
+  .trim()
+  .min(1, "La cédula es obligatoria")
+  .refine((v) => cedulaRegex.test(v), "Formato inválido. Ej: V-12345678");
+
+const cedulaOptional = z
+  .string()
+  .trim()
+  .optional()
+  .refine((v) => !v || cedulaRegex.test(v), "Formato inválido. Ej: V-12345678");
+
+const telefonoRequired = z
+  .string()
+  .trim()
+  .min(7, "Ingresa un teléfono válido");
+
+const telefonoOptional = z
+  .string()
+  .trim()
+  .optional()
+  .refine((v) => !v || v.replace(/\D/g, "").length >= 7, "Teléfono inválido");
+
+const pastDateRequired = z
+  .string()
+  .min(1, "La fecha es obligatoria")
+  .refine((v) => {
+    const d = new Date(v);
+    return !Number.isNaN(d.getTime()) && d <= new Date();
+  }, "Fecha inválida");
+
+const pastDateOptional = z
+  .string()
+  .optional()
+  .refine((v) => {
+    if (!v) return true;
+    const d = new Date(v);
+    return !Number.isNaN(d.getTime()) && d <= new Date();
+  }, "Fecha inválida");
+
+/* -------------------------------------------------------------------------- */
+/* Medical sub-form (per person)                                              */
+/* -------------------------------------------------------------------------- */
+
+export const medicaSchema = z
+  .object({
+    condiciones: multiSelect(CONDICIONES_MEDICAS),
+    requiere_medicacion: z.boolean(),
+    medicamentos: z.string().optional(),
+    dias_medicacion: optionalSelect(DIAS_RESTANTES),
+    requiere_equipo: z.boolean(),
+    tipo_equipo: multiSelect(TIPO_EQUIPO),
+    estado_equipo: optionalSelect(ESTADO_EQUIPO),
+    recibe_tratamiento: z.boolean(),
+    lugar_tratamiento: z.string().optional(),
+  })
+  .superRefine((m, ctx) => {
+    if (m.requiere_medicacion && !m.dias_medicacion) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dias_medicacion"],
+        message: "Indica cuántos días de medicación quedan",
+      });
+    }
+    if (m.requiere_equipo && m.tipo_equipo.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["tipo_equipo"],
+        message: "Selecciona al menos un equipo",
+      });
+    }
+  });
+
+export type Medica = z.infer<typeof medicaSchema>;
+
+/** Reusable injury + chronic-condition block (shared by victim and members). */
+const saludRefine = (
+  data: { esta_herido: boolean; severidad_lesion?: string; tiene_condicion_cronica: boolean; medica: Medica },
+  ctx: z.RefinementCtx,
+) => {
+  if (data.esta_herido && !data.severidad_lesion) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["severidad_lesion"],
+      message: "Indica la severidad de la lesión",
+    });
+  }
+  if (data.tiene_condicion_cronica && data.medica.condiciones.length === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["medica", "condiciones"],
+      message: "Selecciona al menos una condición",
+    });
+  }
+};
+
+/* -------------------------------------------------------------------------- */
+/* Reporter block                                                             */
+/* -------------------------------------------------------------------------- */
+
+export const reporterSchema = z
+  .object({
+    es_voluntario: z.boolean(),
+    nombre_voluntario: z.string().optional(),
+    telefono_voluntario: telefonoOptional,
+    org_voluntario: z.string().optional(),
+  })
+  .superRefine((r, ctx) => {
+    if (r.es_voluntario) {
+      if (!r.nombre_voluntario?.trim()) {
+        ctx.addIssue({ code: "custom", path: ["nombre_voluntario"], message: "Tu nombre es obligatorio" });
+      }
+      if (!r.telefono_voluntario?.trim()) {
+        ctx.addIssue({ code: "custom", path: ["telefono_voluntario"], message: "Tu teléfono es obligatorio" });
+      }
+    }
+  });
+
+/* -------------------------------------------------------------------------- */
+/* Primary victim                                                             */
+/* -------------------------------------------------------------------------- */
+
+export const victimaSchema = z
+  .object({
+    cedula: cedulaRequired,
+    primer_nombre: z.string().trim().min(1, "El nombre es obligatorio"),
+    primer_apellido: z.string().trim().min(1, "El apellido es obligatorio"),
+    telefono: telefonoRequired,
+    telefono2: telefonoOptional,
+    fecha_nacimiento: pastDateRequired,
+    sexo: requiredSelect(SEXO),
+    esta_herido: z.boolean(),
+    severidad_lesion: optionalSelect(SEVERIDAD_LESION),
+    recibio_atencion: z.boolean(),
+    tiene_condicion_cronica: z.boolean(),
+    medica: medicaSchema,
+  })
+  .superRefine(saludRefine);
+
+/* -------------------------------------------------------------------------- */
+/* Location                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const ubicacionSchema = z.object({
+  estado: z.string().min(1, "Selecciona un estado"),
+  municipio: z.string().min(1, "Selecciona un municipio"),
+  parroquia: z.string().optional(),
+  sector: z.string().optional(),
+  direccion: z.string().optional(),
+  lat: optionalFloat,
+  lng: optionalFloat,
+  precision_gps: optionalFloat,
+  origen_ubicacion: z.enum(["gps", "geocodificada", "manual"]).optional(),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Current situation                                                          */
+/* -------------------------------------------------------------------------- */
+
+export const situacionSchema = z
+  .object({
+    donde_esta: requiredSelect(DONDE_ESTA),
+    nombre_refugio: z.string().optional(),
+    condicion_vivienda: requiredSelect(CONDICION_VIVIENDA),
+    pct_dano: optionalInt(100),
+    dias_comida: requiredSelect(DIAS_RESTANTES),
+    tiene_ropa: z.boolean(),
+    tiene_agua: z.boolean(),
+    tiene_electricidad: z.boolean(),
+    necesidades: multiSelect(NECESIDADES),
+    notas: z.string().optional(),
+  })
+  .superRefine((s, ctx) => {
+    if (s.donde_esta === "refugio" && !s.nombre_refugio?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["nombre_refugio"],
+        message: "Indica el nombre o dirección del refugio",
+      });
+    }
+  });
+
+/* -------------------------------------------------------------------------- */
+/* Group members                                                              */
+/* -------------------------------------------------------------------------- */
+
+export const personaSchema = z
+  .object({
+    nombre: z.string().trim().min(1, "El nombre es obligatorio"),
+    cedula: cedulaOptional,
+    fecha_nacimiento: pastDateOptional,
+    relacion: requiredSelect(RELACION),
+    tiene_discapacidad: z.boolean(),
+    esta_herido: z.boolean(),
+    severidad_lesion: optionalSelect(SEVERIDAD_LESION),
+    recibio_atencion: z.boolean(),
+    tiene_condicion_cronica: z.boolean(),
+    medica: medicaSchema,
+  })
+  .superRefine(saludRefine);
+
+export type Persona = z.infer<typeof personaSchema>;
+
+export const grupoSchema = z.object({
+  num_ninos: count,
+  num_adultos: count,
+  num_ancianos: count,
+  num_discapacidad: count,
+  personas: z.array(personaSchema),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Full registration form                                                     */
+/* -------------------------------------------------------------------------- */
+
+export const registroSchema = z.object({
+  reporter: reporterSchema,
+  victima: victimaSchema,
+  ubicacion: ubicacionSchema,
+  situacion: situacionSchema,
+  grupo: grupoSchema,
+});
+
+export type RegistroForm = z.infer<typeof registroSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Default values for react-hook-form                                         */
+/* -------------------------------------------------------------------------- */
+
+export const emptyMedica: Medica = {
+  condiciones: [],
+  requiere_medicacion: false,
+  medicamentos: "",
+  dias_medicacion: "",
+  requiere_equipo: false,
+  tipo_equipo: [],
+  estado_equipo: "",
+  recibe_tratamiento: false,
+  lugar_tratamiento: "",
+};
+
+export const emptyPersona: Persona = {
+  nombre: "",
+  cedula: "",
+  fecha_nacimiento: "",
+  relacion: "",
+  tiene_discapacidad: false,
+  esta_herido: false,
+  severidad_lesion: "",
+  recibio_atencion: false,
+  tiene_condicion_cronica: false,
+  medica: { ...emptyMedica },
+};
+
+export const defaultRegistro: RegistroForm = {
+  reporter: {
+    es_voluntario: false,
+    nombre_voluntario: "",
+    telefono_voluntario: "",
+    org_voluntario: "",
+  },
+  victima: {
+    cedula: "",
+    primer_nombre: "",
+    primer_apellido: "",
+    telefono: "",
+    telefono2: "",
+    fecha_nacimiento: "",
+    sexo: "",
+    esta_herido: false,
+    severidad_lesion: "",
+    recibio_atencion: false,
+    tiene_condicion_cronica: false,
+    medica: { ...emptyMedica },
+  },
+  ubicacion: {
+    estado: "",
+    municipio: "",
+    parroquia: "",
+    sector: "",
+    direccion: "",
+    lat: undefined,
+    lng: undefined,
+    precision_gps: undefined,
+    origen_ubicacion: undefined,
+  },
+  situacion: {
+    donde_esta: "",
+    nombre_refugio: "",
+    condicion_vivienda: "",
+    pct_dano: undefined,
+    dias_comida: "",
+    tiene_ropa: false,
+    tiene_agua: false,
+    tiene_electricidad: false,
+    necesidades: [],
+    notas: "",
+  },
+  grupo: {
+    num_ninos: 0,
+    num_adultos: 0,
+    num_ancianos: 0,
+    num_discapacidad: 0,
+    personas: [],
+  },
+};
