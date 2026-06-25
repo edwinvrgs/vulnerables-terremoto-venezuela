@@ -102,10 +102,10 @@ export default async function Home() {
         </section>
 
         {/* Mapa de daños — superficie pública de estructuras */}
-        <section className="mx-auto max-w-6xl px-4">
+        <section className="mx-auto max-w-6xl px-4 pt-10 sm:pt-14">
           <Link
             href="/estructuras"
-            className="flex flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-5"
+            className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-6"
           >
             <span className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-700">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -115,7 +115,7 @@ export default async function Home() {
             </span>
             <div className="flex-1">
               <h2 className="text-lg font-bold text-slate-900">Mapa de daños y estructuras</h2>
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">
                 Edificios dañados, vías bloqueadas y fallas de servicios reportados por la
                 comunidad. Explora el mapa o reporta un daño que viste.
               </p>
@@ -130,13 +130,13 @@ export default async function Home() {
         {/* Counters */}
         <section
           aria-labelledby="stats-h"
-          className="mx-auto max-w-6xl px-4 py-8"
+          className="mx-auto max-w-6xl px-4 pt-10 pb-12 sm:pt-14"
         >
           <h2 id="stats-h" className="sr-only">
             Estadísticas generales
           </h2>
           {stats.atrapados > 0 && (
-            <div className="rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
+            <div className="mb-6 rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
                 Personas atrapadas bajo escombros
               </p>
@@ -151,38 +151,23 @@ export default async function Home() {
               </p>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Un único grid homogéneo: 9 tarjetas → 3×3 en desktop, todas del mismo tamaño */}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <StatCard label="Reportes totales" value={nf(stats.total_reportes)} />
-            <StatCard
-              label="Personas afectadas"
-              value={nf(stats.personas_afectadas)}
-            />
+            <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} />
             <StatCard label="En refugios" value={nf(stats.en_refugio)} />
-            <StatCard
-              label="En la calle"
-              value={nf(stats.en_calle)}
-              accent="text-urgente"
-            />
+            <StatCard label="En la calle" value={nf(stats.en_calle)} accent="text-urgente" />
             <StatCard
               label="Casos médicos críticos"
               value={nf(stats.casos_medicos_criticos)}
               accent="text-critica"
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatCard label="Niños en grupos" value={nf(stats.ninos_afectados)} />
             <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} />
-            <StatCard
-              label="Con discapacidad"
-              value={nf(stats.discapacidad_afectados)}
-            />
-            <StatCard
-              label="Heridos graves"
-              value={nf(stats.heridos_graves)}
-              accent="text-critica"
-            />
+            <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} />
+            <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} accent="text-critica" />
           </div>
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-5 text-xs text-slate-500">
             Datos actualizados: {actualizado}. Recarga la página para ver los más
             recientes.
           </p>
