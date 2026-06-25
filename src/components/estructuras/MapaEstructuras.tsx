@@ -63,6 +63,12 @@ function PopupCard({ e }: { e: Estructura }) {
         {e.estado_estructura && (
           <div className="estpop-sub">{labelFor(ESTADO_ESTRUCTURA, e.estado_estructura)}</div>
         )}
+        {e.foto_url && (
+          <a href={e.foto_url} target="_blank" rel="noopener noreferrer" className="estpop-foto">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={e.foto_url} alt={`Foto del reporte: ${e.titulo}`} loading="lazy" />
+          </a>
+        )}
         <div className="estpop-chips">
           <span className={`estpop-conf ${CONF_CLASS[e.nivel_confianza] ?? CONF_CLASS.sin_verificar}`}>
             <ConfIcon size={12} />

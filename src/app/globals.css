@@ -199,6 +199,23 @@
 .estpop-sev { font-weight: 600; }
 .estpop-title { margin: 5px 0 0; font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.3; }
 .estpop-sub { margin-top: 2px; font-size: 12px; font-weight: 500; color: #64748b; }
+.estpop-foto {
+  display: block;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+.estpop-foto img {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  transition: transform 200ms ease;
+}
+.estpop-foto:hover img { transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .estpop-foto:hover img { transform: none; } }
+
 .estpop-chips {
   margin-top: 9px;
   display: flex;
