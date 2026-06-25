@@ -82,6 +82,43 @@ export type DashboardPayload = {
   casos: CasoDashboard[];
 };
 
+/** Version of group person without PII for the public dashboard. */
+export type PersonaGrupoPublico = {
+  id: string;
+  nombre: string;
+  fecha_nacimiento: string | null;
+  relacion: string | null;
+  tiene_discapacidad: boolean | null;
+  esta_herido: boolean | null;
+  severidad_lesion: string | null;
+  recibio_atencion: boolean | null;
+};
+
+/** Public case — same shape as CasoDashboard but with PII fields stripped. */
+export type CasoPublico = CasoDashboardBase & {
+  fecha_nacimiento: string | null;
+  sexo: string | null;
+  donde_esta: string | null;
+  condicion_vivienda: string | null;
+  pct_dano: number | null;
+  tiene_ropa: boolean | null;
+  tiene_electricidad: boolean | null;
+  notas: string | null;
+  esta_herido: boolean | null;
+  recibio_atencion: boolean | null;
+  num_ninos: number | null;
+  num_adultos: number | null;
+  num_ancianos: number | null;
+  num_discapacidad: number | null;
+  personas: PersonaGrupoPublico[];
+  condiciones: CondicionMedicaDashboard[];
+  historial: HistorialEstadoDashboard[];
+};
+
+export type PublicDashboardPayload = {
+  casos: CasoPublico[];
+};
+
 export function casoTieneAlertaGps(caso: CasoDashboardBase): boolean {
   return caso.atrapado_escombros && (caso.lat == null || caso.lng == null);
 }
