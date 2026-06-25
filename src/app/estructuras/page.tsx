@@ -9,6 +9,7 @@ import { listarEstructuras, type Estructura } from "@/lib/estructuras";
 import {
   CATEGORY_ICON,
   IconAlert,
+  IconArrowLeft,
   IconPin,
   IconSearch,
   IconX,
@@ -282,17 +283,32 @@ export default function EstructurasPage() {
     <div className="flex h-[100dvh] flex-col">
       <header className="z-30 flex-none border-b border-slate-200 bg-white">
         <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="font-bold text-brand-800">
+          <Link href="/" className="flex items-center gap-2 font-bold text-brand-800">
+            <IconArrowLeft size={18} className="text-slate-400" />
             Ayuda Terremoto Venezuela
           </Link>
-          <Link
-            href="/estructuras/reportar"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 hover:shadow-md active:scale-95"
-          >
-            <IconPin size={16} />
-            <span className="hidden sm:inline">Reportar daño</span>
-            <span className="sm:hidden">Reportar</span>
-          </Link>
+          <nav className="flex items-center gap-1 sm:gap-2">
+            <Link
+              href="/"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:inline-flex"
+            >
+              Inicio
+            </Link>
+            <Link
+              href="/registro"
+              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 sm:inline-flex"
+            >
+              Reportar víctima
+            </Link>
+            <Link
+              href="/estructuras/reportar"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 hover:shadow-md active:scale-95"
+            >
+              <IconPin size={16} />
+              <span className="hidden sm:inline">Reportar daño</span>
+              <span className="sm:hidden">Reportar</span>
+            </Link>
+          </nav>
         </div>
 
         {/* toggle Lista / Mapa — solo móvil */}

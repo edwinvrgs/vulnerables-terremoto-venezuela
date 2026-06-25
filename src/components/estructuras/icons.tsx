@@ -151,6 +151,13 @@ export function IconArrowRight(p: IconProps) {
     </Svg>
   );
 }
+export function IconArrowLeft(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M19 12H5M12 19l-7-7 7-7" />
+    </Svg>
+  );
+}
 export function IconCamera(p: IconProps) {
   return (
     <Svg {...p}>
