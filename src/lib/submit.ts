@@ -64,13 +64,18 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
   const caso: Row = {
     id: casoId,
     numero_caso: numeroCaso,
-    cedula: normalizeCedula(victima.cedula),
+    // Stored as typed (no V-/E- normalization): a partial or non-standard ID
+    // is still useful for identifying the person.
+    cedula: orNull(victima.cedula?.trim()),
     primer_nombre: victima.primer_nombre,
     primer_apellido: victima.primer_apellido,
     telefono: orNull(victima.telefono),
     telefono2: orNull(victima.telefono2),
     fecha_nacimiento: orNull(victima.fecha_nacimiento),
     sexo: orNull(victima.sexo),
+    edad: victima.edad ?? null,
+    foto_url: orNull(victima.foto_url),
+    sin_contacto_desde: orNull(victima.sin_contacto_desde),
 
     estado: orNull(ubicacion.estado),
     municipio: orNull(ubicacion.municipio),
@@ -95,6 +100,7 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
     necesidades: situacion.necesidades,
     notas: orNull(situacion.notas),
 
+    inconsciente: victima.inconsciente,
     esta_herido: victima.esta_herido,
     severidad_lesion: victima.esta_herido ? orNull(victima.severidad_lesion) : null,
     recibio_atencion: victima.esta_herido ? victima.recibio_atencion : null,

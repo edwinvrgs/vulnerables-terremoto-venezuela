@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { RegistroWizard } from "@/components/registro/RegistroWizard";
+import { ReportarPersonaForm } from "@/components/registro/ReportarPersonaForm";
 
 export const metadata: Metadata = {
-  title: "Reportar una víctima",
+  title: "Reportar a una persona",
   description:
-    "Reporta tu situación o la de un familiar afectado por el terremoto. Toma menos de 5 minutos.",
+    "Comparte lo que sepas de una persona afectada por el terremoto. Cada dato ayuda a que alguien la reconozca.",
 };
 
 export default function RegistroPage() {
@@ -24,15 +24,14 @@ export default function RegistroPage() {
 
       <main id="contenido" className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">
         <h1 className="text-2xl font-bold text-slate-900">
-          Reportar una víctima
+          Reportar a una persona
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Completa el formulario. Se guarda automáticamente en tu dispositivo
-          por si pierdes la conexión.
+          Comparte lo que sepas. Cada dato ayuda a que alguien la reconozca.
         </p>
 
-        <div className="mt-6">
-          <RegistroWizard />
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <ReportarPersonaForm />
         </div>
       </main>
     </>
