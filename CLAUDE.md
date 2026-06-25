@@ -2,59 +2,71 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project status: pre-implementation
-
-This repo currently contains **only specifications** — no application code has been scaffolded yet. The two source-of-truth documents are:
-
-- `docs/REQUIREMENTS.md` — functional spec (v0.5), all features and field-level form definitions. Functional requirements are considered resolved.
-- `docs/TECH_STACK.md` — technical decisions (v0.1): full DB schema, RLS policies, priority-score triggers, auth flow, offline strategy.
-
-When implementing, treat these docs as authoritative. If a code decision contradicts them, reconcile with the docs (or update the docs) rather than silently diverging.
-
 ## What this is
 
-A mobile-first PWA to coordinate earthquake disaster relief in Venezuela. Three surfaces:
+A mobile-first web app to coordinate earthquake disaster relief in Venezuela. Spec docs are authoritative for product decisions:
 
-| Route | Audience | Auth |
-|---|---|---|
-| `/` | Public | None — landing page, **zero PII**, aggregate stats/maps only |
-| `/registro` | Victims / volunteers | None — registration form, offline-capable |
-| `/dashboard` | Aid coordinators | Supabase Auth (admin-approved) |
-| `/api/*` | — | Thin Next.js route handlers over Supabase |
+- `docs/REQUIREMENTS.md` — functional spec (features, field-level form definitions).
+- `docs/TECH_STACK.md` — original technical plan. **Note:** the build intentionally deviates from a few points in this doc (see "Deviations" below); where they conflict, the code + this file win.
 
-## Planned stack
+Three surfaces:
 
-Next.js 14 (App Router) + TypeScript + Tailwind · Supabase (Postgres + Auth + Storage) · React Hook Form + Zod · react-leaflet + OpenStreetMap (no API key). Hosted on Vercel + Supabase free tiers. Target: deployable MVP in under 4 hours.
+| Route | Audience | Auth | Status |
+|---|---|---|---|
+| `/` | Public | None — landing, **zero PII**, aggregate stats/map only | Built |
+| `/registro` | Victims / volunteers | None — multi-step form, offline-capable | Built |
+| `/dashboard` | Aid coordinators | Supabase Auth (admin-approved) | Not built yet |
+
+## Stack (as built)
+
+**Next.js 16** (App Router, Turbopack, `src/` dir) · React 19 · TypeScript · **Tailwind v4** (CSS-first config in `src/app/globals.css`, no `tailwind.config`) · Supabase (`@supabase/ssr` + `@supabase/supabase-js`) · React Hook Form + **Zod v4** · **react-leaflet v5** + OpenStreetMap (no API key) · `qrcode` (server-rendered SVG) · ESLint 9 flat config.
+
+> ⚠️ This is Next.js 16, which postdates the model's training data and has breaking changes. `AGENTS.md` (generated, do not delete) points to bundled docs in `node_modules/next/dist/docs/`. **Read the relevant guide there before writing Next-specific code.** Notably: middleware is now **`proxy.ts`**; `cookies()`/`params`/`searchParams` are async; `fetch`/DB reads are not cached by default.
 
 ## Commands
 
-The Next.js app does **not exist yet**. First implementation step is scaffolding per `docs/TECH_STACK.md` → "Deployment Checklist":
-
 ```bash
-npx create-next-app@latest   # TypeScript + Tailwind + App Router
+npm run dev      # dev server (Turbopack)
+npm run build    # production build (also typechecks)
+npm run start    # serve the production build
+npm run lint     # ESLint
+npx tsc --noEmit # typecheck only
 ```
 
-Once scaffolded, the standard Next.js scripts apply (`npm run dev` / `build` / `lint`). The DB schema, RLS policies, and triggers are raw SQL meant to be run in the Supabase SQL editor — not in a migration framework yet.
+**Database setup is manual:** paste `supabase/schema.sql` into the Supabase SQL Editor and run it (idempotent). Until you do, the landing page shows zeros and form submissions fail — both are handled gracefully. See `supabase/README.md`.
+
+**Env:** `.env.local` holds `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the new `sb_publishable_…` key format — not the legacy anon JWT). Never put the secret/service key in a `NEXT_PUBLIC_` var.
 
 ## Architecture notes that span multiple files
 
-**Spanish is the domain language.** DB tables, columns, and enum string values are all Spanish (`casos`, `personas_grupo`, `condiciones_medicas`, status `'pendiente' | 'asignado' | 'en_camino' | 'atendido' | 'cerrado' | 'duplicado'`, housing `'destruida' | 'dano_grave' | ...`). Keep new identifiers and enum values consistent with the existing schema; do not anglicize. UI copy is Spanish.
+**Spanish is the domain language.** Tables, columns, and enum string values are Spanish slugs (`casos`, `personas_grupo`, status `pendiente|asignado|en_camino|atendido|cerrado|duplicado`, housing `destruida|dano_grave|…`). The canonical option sets live in `src/lib/constants.ts` and **must stay in sync with the slugs in `supabase/schema.sql`**. Don't anglicize identifiers; UI copy is Spanish.
 
-**Data model ownership.** `casos` is one row per household/submission and holds the primary victim inline (its own injury fields). `personas_grupo` holds additional group members (cascade-deleted with the caso). `condiciones_medicas` attaches to **exactly one** of a caso OR a persona_grupo — enforced by the `one_owner` CHECK constraint. Don't add a medical row pointing at both.
+**Two Supabase clients, used deliberately** (`src/lib/supabase/`):
+- `public.ts` — **cookieless** client for public aggregate reads. The landing page (`/`) uses it so it can stay ISR-cached (`export const revalidate = 60`), shielding the DB during traffic spikes. Use only for data anyone may read.
+- `server.ts` — cookie-based client (async, `await cookies()`) for authenticated server work (the future dashboard).
+- `client.ts` — browser client for the registration form's anon inserts.
 
-**Priority score is computed in two stages by two DB triggers**, not in app code:
-1. `BEFORE INSERT/UPDATE on casos` (`calcular_prioridad`) scores injury severity, days of food, housing condition, water.
-2. A second trigger on `condiciones_medicas` adds the critical-condition boost (dialysis/cancer/cardiac) and medication-days urgency *after* the medical sub-record is inserted.
-The final score lives in `casos.prioridad` (0–100). If you change scoring weights, both triggers and `REQUIREMENTS.md §7.4` must stay in sync.
+**Public landing reads only aggregates.** RLS blocks anon from selecting `casos`, so `/` calls two `SECURITY DEFINER` RPCs that return zero-PII data: `estadisticas_publicas()` (counters + chart distributions) and `mapa_agregado()` (points by sector, coordinates coarsened to ~1 km). See `src/lib/stats.ts`. Don't make the landing query rows directly.
 
-**RLS is the security boundary.** Public/anon can `INSERT` into `casos` (victims submit without an account) but cannot `SELECT`. Only authenticated coordinators can `SELECT`/`UPDATE`. Never expose cedula or phone numbers in URLs, logs, or the public landing page.
+**Anon submission generates its own UUIDs.** Because anon can INSERT but not SELECT, `.insert().select()` can't return the new id. `src/lib/submit.ts` generates `casos.id` / `personas_grupo.id` client-side (`crypto.randomUUID()`) so child rows can reference them with no round-trip. Case number (`VEN-YYYY-XXXXXXXX`) is likewise client-side.
 
-**Case numbers are generated client-side** (`VEN-<year>-<8 hex>` via `crypto.randomUUID()`) — no server round-trip, no sequence, no race. Don't move this to a DB sequence.
+**Priority score = one recompute path** (`supabase/schema.sql`). The `BEFORE INSERT/UPDATE` trigger on `casos` recomputes the full 0–100 score from the row's own fields (`fn_caso_fields_score`) **plus** its group + medical contributions (`fn_grupo_medico_score`). Inserts/updates/deletes on `personas_grupo` / `condiciones_medicas` just "touch" the parent caso (`updated_at = now()`), which re-fires that trigger. To change weights, edit those two functions and keep `REQUIREMENTS.md §7.4` in sync. (This replaces the doc's two-separate-triggers sketch.)
 
-**Offline strategy is Phase 1 only:** localStorage draft auto-saved on change; on offline submit, queue in `pending_submissions[]` and flush on the `online` window event. No service worker / IndexedDB yet (Phase 2).
+**`condiciones_medicas` ownership.** Attaches to **exactly one** of `caso_id` (primary victim) or `persona_grupo_id` (a group member) — `one_owner` CHECK. `src/lib/submit.ts` honors this.
 
-**Coordinator auth has no custom code:** access requests land in `solicitudes_coordinador`, the super-admin approves via the Supabase dashboard (magic-link invite), and Next.js middleware protects `/dashboard/*`.
+**Offline (Phase 1).** `src/lib/draft.ts` auto-saves the in-progress form to localStorage; `src/lib/submit.ts` queues completed-but-unsent reports in `pending_submissions_v1` and flushes on the `online` event (wired in `RegistroWizard.tsx`). No service worker / IndexedDB yet.
+
+**Location + geocoding.** `src/data/venezuela.ts` is the generated estado→municipio dataset (parroquia/sector are free text). `src/lib/geocoding.ts` does address→lat/lng via Nominatim (no key; debounce, low volume), plus device GPS. Leaflet touches `window`, so every map is a client component dynamically imported with `{ ssr: false }` via a `*Lazy` wrapper, using an asset-free `divIcon` (default marker PNGs break under bundlers).
+
+**Form structure.** `src/components/form/fields.tsx` = RHF-integrated accessible primitives (44px tap targets, Spanish errors). `src/components/registro/` = the wizard + one component per step + reusable `BloqueMedico`. Validation is one Zod schema (`src/lib/schemas.ts`); the wizard validates per-step with `trigger([sectionKey])`.
+
+## Deviations from `docs/TECH_STACK.md` (intentional)
+
+- **Next 16 / React 19 / Tailwind v4**, not Next 14 / Tailwind 3 (`@latest` moved on; react-leaflet 5 covers React 19).
+- **No generated `edad` column.** Postgres rejects a STORED generated column built on `AGE()` (not immutable). Age is derived in app/SQL from `fecha_nacimiento` (`src/lib/age.ts`).
+- **Priority via single recompute path**, not two independent triggers (see above).
+- **Charts are hand-rolled** (`BarList`, Tailwind) — no chart dependency.
 
 ## Out of scope for v1 — do not build unless asked
 
-Photo/damage uploads (deferred to v2 — schema/form already capture housing condition + damage %), WhatsApp/SMS confirmations, multilingual support (Spanish only for now), regional access control for coordinators, donation/payment, native apps, GeoJSON export, anonymized public export. These are tracked in `REQUIREMENTS.md §9` and `TECH_STACK.md` "Open for Phase 2".
+Photo/damage uploads (v2 — housing condition + damage % already captured), WhatsApp/SMS confirmations, multilingual support (Spanish only), regional access control for coordinators, donation/payment, native apps, GeoJSON export, anonymized public export. Tracked in `REQUIREMENTS.md §9` and `TECH_STACK.md` "Open for Phase 2".

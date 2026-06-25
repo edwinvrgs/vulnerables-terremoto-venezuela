@@ -187,9 +187,11 @@ BEGIN
 END $$;
 
 -- Score contributed by the caso's group members + medical conditions.
+-- SECURITY DEFINER: called from the anon INSERT trigger but must read the
+-- child tables (which anon cannot select). Returns only an integer — no PII.
 CREATE OR REPLACE FUNCTION fn_grupo_medico_score(p_caso_id UUID)
 RETURNS INT
-LANGUAGE plpgsql STABLE AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE s INT := 0; r RECORD;
 BEGIN
   -- Children (<18) or elders (65+) present in the group → flat boost
@@ -247,9 +249,11 @@ CREATE TRIGGER prioridad_caso
   FOR EACH ROW EXECUTE FUNCTION trg_prioridad_caso();
 
 -- Child-table changes "touch" the parent caso, which re-fires the recompute.
+-- SECURITY DEFINER so the anon submitter can touch the parent caso (anon has
+-- no UPDATE on casos); the recompute then happens as the table owner.
 CREATE OR REPLACE FUNCTION trg_touch_caso_from_grupo()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   UPDATE casos SET updated_at = now()
     WHERE id = COALESCE(NEW.caso_id, OLD.caso_id);
@@ -263,7 +267,7 @@ CREATE TRIGGER touch_caso_grupo
 
 CREATE OR REPLACE FUNCTION trg_touch_caso_from_medica()
 RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_caso UUID;
 BEGIN
   v_caso := COALESCE(NEW.caso_id, OLD.caso_id);
@@ -345,6 +349,21 @@ DROP POLICY IF EXISTS sol_insert_publico     ON solicitudes_coordinador;
 DROP POLICY IF EXISTS sol_select_coordinador ON solicitudes_coordinador;
 CREATE POLICY sol_insert_publico     ON solicitudes_coordinador FOR INSERT TO anon, authenticated WITH CHECK (true);
 CREATE POLICY sol_select_coordinador ON solicitudes_coordinador FOR SELECT TO authenticated USING (true);
+
+-- ----------------------------------------------------------------------------
+-- 3b. TABLE PRIVILEGES (a policy is NOT a grant)
+--    RLS only filters rows for roles that already hold the base privilege, so
+--    anon/authenticated need explicit GRANTs. Anon gets INSERT only — it never
+--    reads or updates these tables directly; the priority recompute and the
+--    status-history write happen inside SECURITY DEFINER trigger functions.
+-- ----------------------------------------------------------------------------
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT INSERT ON casos, personas_grupo, condiciones_medicas TO anon;
+GRANT SELECT, INSERT, UPDATE ON casos, personas_grupo, condiciones_medicas TO authenticated;
+GRANT INSERT ON solicitudes_coordinador TO anon;
+GRANT SELECT, INSERT ON solicitudes_coordinador TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON historial_estado TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 4. PUBLIC AGGREGATES (zero PII) for the landing page
