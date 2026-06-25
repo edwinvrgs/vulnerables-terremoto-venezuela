@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { Database } from "./database.types";
 
 /**
  * Supabase client for use in the browser (Client Components).
@@ -7,12 +8,11 @@ import { createBrowserClient } from "@supabase/ssr";
  * database is what actually protects victim data. The anon role can INSERT
  * into `casos` (victims submit without an account) but cannot SELECT it.
  *
- * Types: once the SQL in `supabase/` is applied, generate DB types with
- *   npx supabase gen types typescript --project-id <ref> > src/lib/supabase/database.types.ts
- * and pass `<Database>` as the generic to get typed queries.
+ * To get fully typed queries, replace database.types.ts with the output of:
+ *   npx supabase gen types typescript --project-id kukibbonbqqqyxvglqdn
  */
 export function createClient() {
-  return createBrowserClient(
+  return createBrowserClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
   );

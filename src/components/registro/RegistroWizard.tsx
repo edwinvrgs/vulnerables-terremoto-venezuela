@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FormProvider, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Turnstile } from "@marsidev/react-turnstile";
 import {
   defaultRegistro,
   registroSchema,
@@ -49,7 +50,11 @@ export function RegistroWizard() {
     offline: boolean;
   } | null>(null);
   const [online, setOnline] = useState(true);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
+
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const captchaReady = !turnstileSiteKey || !!captchaToken;
 
   // Restore an in-progress draft on first load.
   useEffect(() => {
@@ -96,6 +101,7 @@ export function RegistroWizard() {
 
   function anterior() {
     setError(null);
+    if (paso === PASOS.length - 1) setCaptchaToken(null);
     setPaso((p) => Math.max(p - 1, 0));
     scrollTop();
   }
@@ -104,10 +110,11 @@ export function RegistroWizard() {
     setEnviando(true);
     setError(null);
     try {
-      const r = await enviarReporte(data);
+      const r = await enviarReporte(data, captchaToken ?? undefined);
       clearDraft();
       setResultado(r);
     } catch (e) {
+      setCaptchaToken(null); // force fresh token after a failed attempt
       setError(
         e instanceof Error
           ? e.message
@@ -195,6 +202,17 @@ export function RegistroWizard() {
           </p>
         )}
 
+        {esUltimo && turnstileSiteKey && (
+          <div className="mt-6 flex justify-center">
+            <Turnstile
+              siteKey={turnstileSiteKey}
+              onSuccess={setCaptchaToken}
+              onError={() => setCaptchaToken(null)}
+              onExpire={() => setCaptchaToken(null)}
+            />
+          </div>
+        )}
+
         <div className="mt-8 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -209,7 +227,7 @@ export function RegistroWizard() {
           {esUltimo ? (
             <button
               type="submit"
-              disabled={enviando}
+              disabled={enviando || !captchaReady}
               className="min-h-11 rounded-lg bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
               {enviando ? "Enviando…" : "Enviar reporte"}

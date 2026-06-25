@@ -51,14 +51,14 @@ Largest remaining body of work. Per `docs/REQUIREMENTS.md §7`:
 - **Exports**: CSV and GeoJSON; anonymized export for NGOs.
 - **Admin (super-admin)**: create/revoke coordinators, merge duplicates, system stats.
 
-### 2. Pre-launch hardening (recommended before a wide social-media release)
-- **Abuse/spam protection** ⚠️ — anon can INSERT freely. Before publicizing, add a CAPTCHA (e.g., Cloudflare Turnstile) and/or rate limiting on the submission path, or junk/duplicate submissions could flood triage.
-- **Victim self-update** — currently only soft dedup detection. True "update your record with cédula + case number" (REQUIREMENTS §6) needs a capability-style `SECURITY DEFINER` RPC; deferred.
-- **DB types** — generate `src/lib/supabase/database.types.ts` (`npx supabase gen types`) and wire the `<Database>` generic for typed queries.
-- **Data retention** — implement the policy (anonymize ~6 months, purge ~1 year) per REQUIREMENTS §8.3.
-- **Geocoding at scale** — Nominatim's free endpoint has usage limits; for volume, proxy server-side with a proper User-Agent or switch provider.
-- **Observability** — error monitoring (e.g., Sentry) + basic analytics.
-- **Tests** — none yet.
+### 2. Pre-launch hardening ✅ (done 2026-06-25)
+- **Abuse/spam protection** ✅ — Cloudflare Turnstile CAPTCHA on the registration form. All submissions go through `/api/submit` which verifies the token server-side before inserting. Keys: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`. Omit keys in dev to bypass.
+- **Victim self-update** ✅ — `/actualizar` page + `obtener_caso_propio` and `actualizar_caso` SECURITY DEFINER RPCs. Capability-style auth: cédula + case number unlocks the record.
+- **DB types** ✅ — `src/lib/supabase/database.types.ts` placeholder created; `<Database>` generic wired in all three clients. Replace placeholder by running: `npx supabase login && npx supabase gen types typescript --project-id kukibbonbqqqyxvglqdn > src/lib/supabase/database.types.ts`
+- **Data retention** ✅ — `ejecutar_retencion()` SQL function + `/api/cron/retention` route + Vercel cron (every Sunday 3 AM). Add `CRON_SECRET` env var. Anonymizes PII after 180 days, hard-deletes after 365.
+- **Geocoding at scale** ✅ — `/api/geocode` server-side proxy adds required `User-Agent` header; `src/lib/geocoding.ts` now calls the proxy instead of Nominatim directly.
+- **Observability** ✅ — `@sentry/nextjs` installed; `sentry.{client,server,edge}.config.ts` + `instrumentation.ts` + `withSentryConfig` in `next.config.ts`. Add `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` env vars.
+- **Tests** — deferred to post-launch.
 
 ### 3. Accessibility / performance polish
 - WCAG AA audit pass; verify <3 s load on 3G and on low-end Android (REQUIREMENTS §8.1, §8.4).

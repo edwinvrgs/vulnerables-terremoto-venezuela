@@ -1,10 +1,10 @@
 /**
- * Geolocation utilities. Geocoding uses Nominatim (OpenStreetMap) — free, no
- * API key, and it sends permissive CORS headers so it works from the browser.
- * Keep request volume low and debounced (Nominatim usage policy: ~1 req/sec).
+ * Geolocation utilities. Geocoding calls our own /api/geocode proxy, which
+ * adds the required User-Agent header and keeps the Nominatim URL server-side
+ * (per their usage policy). Keep request volume low and debounced (~1 req/sec).
  */
 
-const NOMINATIM = "https://nominatim.openstreetmap.org";
+const GEOCODE_PROXY = "/api/geocode";
 
 export type GeoResult = { lat: number; lng: number; displayName: string };
 
@@ -32,9 +32,9 @@ export async function geocodeDireccion(
   const q = construirConsulta(partes);
   if (q.replace(/Venezuela/i, "").replace(/[\s,]/g, "") === "") return null;
 
-  const url = `${NOMINATIM}/search?format=jsonv2&limit=1&countrycodes=ve&q=${encodeURIComponent(q)}`;
+  const url = `${GEOCODE_PROXY}?q=${encodeURIComponent(q)}`;
   try {
-    const res = await fetch(url, { headers: { Accept: "application/json" }, signal });
+    const res = await fetch(url, { signal });
     if (!res.ok) return null;
     const data = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>;
     if (!Array.isArray(data) || data.length === 0) return null;
@@ -54,9 +54,9 @@ export async function reverseGeocode(
   lng: number,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  const url = `${NOMINATIM}/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
+  const url = `${GEOCODE_PROXY}?lat=${lat}&lon=${lng}`;
   try {
-    const res = await fetch(url, { headers: { Accept: "application/json" }, signal });
+    const res = await fetch(url, { signal });
     if (!res.ok) return null;
     const data = (await res.json()) as { display_name?: string };
     return data.display_name ?? null;

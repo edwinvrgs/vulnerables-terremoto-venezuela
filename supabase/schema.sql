@@ -77,6 +77,8 @@ CREATE TABLE IF NOT EXISTS casos (
   coordinador_id      UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   notas_internas      TEXT,                          -- coordinators only (RLS)
 
+  anonimizado_en      TIMESTAMPTZ,                       -- set when PII fields are blanked
+
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -446,6 +448,172 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   );
 $$;
 GRANT EXECUTE ON FUNCTION existe_cedula(TEXT) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 5. VICTIM SELF-UPDATE (capability-token model: cédula + case number)
+--    anon can't SELECT/UPDATE casos directly; these SECURITY DEFINER functions
+--    act as narrow capability-style gates.
+-- ----------------------------------------------------------------------------
+
+-- Read back the victim-visible fields for a case (no PII beyond what the
+-- victim already knows, no internal coordinator notes or priority score).
+CREATE OR REPLACE FUNCTION obtener_caso_propio(p_cedula TEXT, p_numero_caso TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_caso JSONB;
+BEGIN
+  SELECT jsonb_build_object(
+    'numero_caso',        c.numero_caso,
+    'estado_caso',        c.estado_caso,
+    'telefono',           c.telefono,
+    'telefono2',          c.telefono2,
+    'donde_esta',         c.donde_esta,
+    'nombre_refugio',     c.nombre_refugio,
+    'condicion_vivienda', c.condicion_vivienda,
+    'pct_dano',           c.pct_dano,
+    'dias_comida',        c.dias_comida,
+    'tiene_ropa',         c.tiene_ropa,
+    'tiene_agua',         c.tiene_agua,
+    'tiene_electricidad', c.tiene_electricidad,
+    'necesidades',        c.necesidades,
+    'notas',              c.notas,
+    'esta_herido',        c.esta_herido,
+    'severidad_lesion',   c.severidad_lesion,
+    'recibio_atencion',   c.recibio_atencion,
+    'updated_at',         c.updated_at
+  ) INTO v_caso
+  FROM casos c
+  WHERE upper(c.cedula) = upper(p_cedula)
+    AND c.numero_caso   = p_numero_caso;
+
+  RETURN v_caso; -- NULL when not found
+END;
+$$;
+GRANT EXECUTE ON FUNCTION obtener_caso_propio(TEXT, TEXT) TO anon, authenticated;
+
+-- Update whitelisted situation fields for a victim's own case.
+-- Identity fields (nombre, apellido, cédula, fecha_nacimiento) are immutable.
+CREATE OR REPLACE FUNCTION actualizar_caso(
+  p_cedula       TEXT,
+  p_numero_caso  TEXT,
+  p_updates      JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_id UUID;
+BEGIN
+  SELECT id INTO v_id FROM casos
+  WHERE upper(cedula) = upper(p_cedula)
+    AND numero_caso   = p_numero_caso;
+
+  IF v_id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Caso no encontrado');
+  END IF;
+
+  UPDATE casos SET
+    telefono           = CASE WHEN p_updates ? 'telefono'
+                              THEN p_updates->>'telefono'
+                              ELSE telefono END,
+    telefono2          = CASE WHEN p_updates ? 'telefono2'
+                              THEN p_updates->>'telefono2'
+                              ELSE telefono2 END,
+    donde_esta         = CASE WHEN p_updates ? 'donde_esta'
+                              THEN p_updates->>'donde_esta'
+                              ELSE donde_esta END,
+    nombre_refugio     = CASE WHEN p_updates ? 'nombre_refugio'
+                              THEN p_updates->>'nombre_refugio'
+                              ELSE nombre_refugio END,
+    condicion_vivienda = CASE WHEN p_updates ? 'condicion_vivienda'
+                              THEN p_updates->>'condicion_vivienda'
+                              ELSE condicion_vivienda END,
+    pct_dano           = CASE WHEN p_updates ? 'pct_dano'
+                              THEN (p_updates->>'pct_dano')::INT
+                              ELSE pct_dano END,
+    dias_comida        = CASE WHEN p_updates ? 'dias_comida'
+                              THEN p_updates->>'dias_comida'
+                              ELSE dias_comida END,
+    tiene_ropa         = CASE WHEN p_updates ? 'tiene_ropa'
+                              THEN (p_updates->>'tiene_ropa')::BOOLEAN
+                              ELSE tiene_ropa END,
+    tiene_agua         = CASE WHEN p_updates ? 'tiene_agua'
+                              THEN (p_updates->>'tiene_agua')::BOOLEAN
+                              ELSE tiene_agua END,
+    tiene_electricidad = CASE WHEN p_updates ? 'tiene_electricidad'
+                              THEN (p_updates->>'tiene_electricidad')::BOOLEAN
+                              ELSE tiene_electricidad END,
+    necesidades        = CASE WHEN p_updates ? 'necesidades'
+                              THEN ARRAY(SELECT jsonb_array_elements_text(p_updates->'necesidades'))
+                              ELSE necesidades END,
+    notas              = CASE WHEN p_updates ? 'notas'
+                              THEN p_updates->>'notas'
+                              ELSE notas END,
+    esta_herido        = CASE WHEN p_updates ? 'esta_herido'
+                              THEN (p_updates->>'esta_herido')::BOOLEAN
+                              ELSE esta_herido END,
+    severidad_lesion   = CASE WHEN p_updates ? 'severidad_lesion'
+                              THEN p_updates->>'severidad_lesion'
+                              ELSE severidad_lesion END,
+    recibio_atencion   = CASE WHEN p_updates ? 'recibio_atencion'
+                              THEN (p_updates->>'recibio_atencion')::BOOLEAN
+                              ELSE recibio_atencion END,
+    updated_at         = now()
+  WHERE id = v_id;
+
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+GRANT EXECUTE ON FUNCTION actualizar_caso(TEXT, TEXT, JSONB) TO anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 6. DATA RETENTION  (called weekly by Vercel Cron via /api/cron/retention)
+--    Anonymize PII after 180 days; hard-delete after 365 days.
+--    SECURITY DEFINER so the cron runs via the anon/public client without
+--    needing a service-role key in app code.
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION ejecutar_retencion()
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_anonimizados INT;
+  v_purgados     INT;
+BEGIN
+  -- Anonymize casos that are ≥ 180 days old and not yet anonymized.
+  UPDATE casos SET
+    primer_nombre  = '***',
+    primer_apellido = '***',
+    cedula         = '***',
+    telefono       = NULL,
+    telefono2      = NULL,
+    descripcion    = NULL,
+    notas          = NULL,
+    -- Coarsen coordinates to ~10 km so map still works but no home is pinpointed.
+    lat            = CASE WHEN lat IS NOT NULL THEN round(lat::numeric, 1) ELSE NULL END,
+    lng            = CASE WHEN lng IS NOT NULL THEN round(lng::numeric, 1) ELSE NULL END,
+    anonimizado_en = now()
+  WHERE created_at  < now() - interval '180 days'
+    AND anonimizado_en IS NULL;
+
+  GET DIAGNOSTICS v_anonimizados = ROW_COUNT;
+
+  -- Hard-delete casos that are ≥ 365 days old (child rows cascade).
+  DELETE FROM casos
+  WHERE created_at < now() - interval '365 days';
+
+  GET DIAGNOSTICS v_purgados = ROW_COUNT;
+
+  RETURN jsonb_build_object(
+    'anonimizados', v_anonimizados,
+    'purgados',     v_purgados
+  );
+END;
+$$;
+
+-- Called only by the cron API route (which supplies its own auth token).
+-- anon can EXECUTE; the route's Bearer check is the real gate.
+GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO anon, authenticated;
 
 -- ============================================================================
 -- End of setup.

@@ -178,24 +178,37 @@ export type ResultadoEnvio = {
 };
 
 /**
- * Submit a validated report. If the device is offline (or the network fails),
- * the prepared rows are queued in localStorage and flushed later — the user
- * still gets their case number immediately.
+ * Submit a validated report. When online, goes through /api/submit which
+ * verifies the Turnstile CAPTCHA server-side before inserting. If the device is
+ * offline (or the network fails), the prepared rows are queued in localStorage
+ * and flushed directly when connectivity returns.
  */
-export async function enviarReporte(form: RegistroForm): Promise<ResultadoEnvio> {
-  const prep = prepararEnvio(form);
-
+export async function enviarReporte(
+  form: RegistroForm,
+  turnstileToken?: string,
+): Promise<ResultadoEnvio> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const prep = prepararEnvio(form);
     enqueue(prep);
     return { numeroCaso: prep.numeroCaso, offline: true };
   }
 
   try {
-    await insertar(prep);
-    return { numeroCaso: prep.numeroCaso, offline: false };
+    const resp = await fetch("/api/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ form, turnstileToken: turnstileToken ?? "" }),
+    });
+    if (!resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Error al enviar el reporte");
+    }
+    const { numeroCaso } = (await resp.json()) as { numeroCaso: string };
+    return { numeroCaso, offline: false };
   } catch (err) {
     // Network/transient failure — queue it so nothing is lost.
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const prep = prepararEnvio(form);
       enqueue(prep);
       return { numeroCaso: prep.numeroCaso, offline: true };
     }

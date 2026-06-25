@@ -50,6 +50,16 @@ export function Confirmacion({
           Reportar otro caso
         </button>
       </div>
+
+      {!offline && (
+        <p className="text-xs text-slate-500">
+          ¿Tu situación cambió?{" "}
+          <Link href="/actualizar" className="font-medium text-brand-700 hover:underline">
+            Actualiza tu reporte
+          </Link>{" "}
+          en cualquier momento con tu cédula y este número de caso.
+        </p>
+      )}
     </div>
   );
 }
