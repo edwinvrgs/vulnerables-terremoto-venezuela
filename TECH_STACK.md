@@ -14,7 +14,6 @@
 | Forms | **React Hook Form + Zod** | Handles complex multi-step validation with minimal boilerplate |
 | Maps | **Leaflet.js via react-leaflet + OpenStreetMap** | Free, no API key, no vendor account needed |
 | Offline drafts | **localStorage** (Phase 1) → IndexedDB (Phase 2) | Fastest to implement; covers 90 % of offline use cases |
-| Image compression | **browser-image-compression** (npm) | Client-side compression before Supabase Storage upload |
 
 ---
 
@@ -30,7 +29,6 @@ Browser (Next.js SPA/SSG)
 Supabase
   ├── PostgreSQL            → All data
   ├── Auth                  → Coordinator accounts (email + magic link)
-  ├── Storage               → Damage photos (bucket: "fotos-danos")
   └── Row-Level Security    → Victims data visible only to authenticated coordinators
 ```
 
@@ -151,17 +149,6 @@ CREATE TABLE historial_estado (
 );
 ```
 
-### `fotos_dano` (pointers to Supabase Storage)
-
-```sql
-CREATE TABLE fotos_dano (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  caso_id     UUID REFERENCES casos(id) ON DELETE CASCADE,
-  storage_path TEXT NOT NULL,
-  created_at  TIMESTAMPTZ DEFAULT NOW()
-);
-```
-
 ---
 
 ## Priority Score (Supabase DB Trigger)
@@ -271,15 +258,6 @@ function generarNumeroCaso(): string {
 
 ---
 
-## Image Upload Flow
-
-1. User selects up to 3 photos
-2. `browser-image-compression` reduces each to ≤ 500 KB, max 1200px wide
-3. Upload to Supabase Storage bucket `fotos-danos` with path `{caso_id}/{uuid}.jpg`
-4. Insert path into `fotos_dano` table
-
----
-
 ## Key npm Packages
 
 ```json
@@ -294,7 +272,6 @@ function generarNumeroCaso(): string {
   "react-leaflet": "^4",
   "leaflet": "^1",
   "tailwindcss": "^3",
-  "browser-image-compression": "^2",
   "date-fns": "^3"
 }
 ```
@@ -306,7 +283,6 @@ function generarNumeroCaso(): string {
 - [ ] Create Supabase project → copy `SUPABASE_URL` + `SUPABASE_ANON_KEY`
 - [ ] Run schema SQL in Supabase SQL editor
 - [ ] Enable RLS on all tables
-- [ ] Create `fotos-danos` storage bucket (public: false)
 - [ ] `npx create-next-app@latest` with TypeScript + Tailwind
 - [ ] Push to GitHub → connect to Vercel → add env vars
 - [ ] Set Supabase auth redirect URL to your Vercel domain
@@ -317,7 +293,8 @@ function generarNumeroCaso(): string {
 ## Open for Phase 2
 
 - Service worker + full IndexedDB offline queue
-- WhatsApp / SMS confirmation (Twilio or Meta Business API)
+- **WhatsApp / SMS confirmation** — send case number to victim on submit; evaluate WhatsApp Business API (Meta) vs. SMS via Twilio/Vonage
+- **Damage photo uploads** — up to 3 compressed photos per case (Supabase Storage bucket `fotos-danos`, `fotos_dano` table, `browser-image-compression` npm package for client-side resize before upload); housing condition and damage % are already in the schema and form
 - Regional access control for coordinators
 - GeoJSON export for NGO GIS tools
 - Anonymized public data export

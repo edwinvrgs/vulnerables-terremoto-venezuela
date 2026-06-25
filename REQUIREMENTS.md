@@ -1,5 +1,5 @@
 # Plataforma de Ayuda a Víctimas — Terremoto Venezuela
-## Functional Requirements (v0.4)
+## Functional Requirements (v0.5)
 
 ---
 
@@ -85,7 +85,6 @@ Visible to anyone, no login required.
 | Shelter name / address | Text | Only if "En refugio" |
 | Housing condition | Select | Destruida / Daño grave / Daño moderado / Daño leve / Sin daño |
 | Estimated damage % | Slider | 0–100%; only shown if damage reported; helps triage rebuilding priority |
-| Photo of damage | File upload (optional) | Up to 3 photos; compressed client-side before upload |
 | Days of food available | Select | 0 (ninguno) / 1 / 2–3 / 4–7 / Más de una semana |
 | Has appropriate clothing? | Toggle | Sí / No |
 | Has potable water access? | Toggle | Sí / No |
@@ -211,7 +210,7 @@ Score 0–100 based on weighted factors:
 
 ### 8.1 Accessibility & UX
 - Mobile-first; tested on low-end Android devices (Chrome)
-- Minimal data usage — compress images client-side; lazy-load non-critical assets
+- Minimal data usage — lazy-load non-critical assets
 - Form must be completable in < 5 minutes for a basic submission
 - Large buttons, high contrast, simple Spanish language (no technical jargon)
 - Progress indicator on multi-step form
@@ -247,6 +246,7 @@ Score 0–100 based on weighted factors:
 - Multilingual support (v2)
 - Native mobile apps (iOS/Android) — PWA is sufficient for v1
 - Confirmation messages (WhatsApp Business API or SMS) — deferred; no strategy defined yet. When revisited, evaluate WhatsApp Business API (Meta) vs. SMS via Twilio/vonage as alternatives.
+- **Damage photo uploads** — photo evidence of housing damage is deferred to v2. Housing condition and estimated damage % are already captured in the form; photos will be added later (up to 3 compressed images uploaded to Supabase Storage).
 
 ---
 
