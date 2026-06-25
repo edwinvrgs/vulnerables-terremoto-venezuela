@@ -33,15 +33,10 @@ También se importa el repo público `ecrespo/OCR-data_Terremoto_Venezuela_24062
 - Extrae filas de tablas.
 - Genera una fuente por fila (`commit + path + línea + nombre`).
 
-### Brave Search
-
-Si `BRAVE_SEARCH_API_KEY` está configurado, Brave se usa como fallback para web abierta no social.
-
 ## Variables
 
 ```env
 SOCIALCRAWL_API_KEY=
-BRAVE_SEARCH_API_KEY=
 FOUND_PERSONS_CRON_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 ```

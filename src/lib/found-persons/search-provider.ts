@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { buildFoundPersonSocialQueries, buildFoundPersonWebQueries } from "./queries";
+import { buildFoundPersonSocialQueries } from "./queries";
 import { extractFoundPerson } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
 import type { FoundPersonCandidate } from "./types";
@@ -23,12 +23,8 @@ type SocialCrawlEnvelope = {
   error?: { message?: string };
 };
 
-type BraveResponse = {
-  web?: { results?: Array<{ title?: string; url?: string; description?: string }> };
-};
-
 type CandidateSource = {
-  provider: "socialcrawl" | "brave";
+  provider: "socialcrawl";
   query: string;
   url: string;
   title: string | null;
@@ -183,62 +179,16 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
   return { candidates, errors };
 }
 
-async function searchBraveWeb(queryLimit: number): Promise<SearchProviderResult> {
-  const apiKey = process.env.BRAVE_SEARCH_API_KEY;
-  if (!apiKey) return { candidates: [], errors: [] };
-
-  const candidates: SearchCandidateInput[] = [];
-  const errors: string[] = [];
-
-  for (const query of buildFoundPersonWebQueries(queryLimit)) {
-    try {
-      const url = new URL("https://api.search.brave.com/res/v1/web/search");
-      url.searchParams.set("q", query);
-      url.searchParams.set("country", "VE");
-      url.searchParams.set("search_lang", "es");
-      url.searchParams.set("count", "10");
-
-      const response = await fetch(url, {
-        headers: { Accept: "application/json", "X-Subscription-Token": apiKey },
-        next: { revalidate: 0 },
-      });
-
-      if (!response.ok) {
-        errors.push(`${query}: Brave Search failed with ${response.status}`);
-        continue;
-      }
-
-      const data = (await response.json()) as BraveResponse;
-      for (const result of data.web?.results ?? []) {
-        if (!result.url || !isHttpUrl(result.url) || isSocialUrl(result.url)) continue;
-        const candidate = toCandidate({
-          provider: "brave",
-          query,
-          url: result.url,
-          title: result.title ?? null,
-          text: result.description ?? null,
-        });
-        if (candidate) candidates.push(candidate);
-      }
-    } catch (error) {
-      errors.push(`${query}: ${error instanceof Error ? error.message : "unknown Brave error"}`);
-    }
-  }
-
-  return { candidates, errors };
-}
-
 export async function searchFoundPersonCandidates(queryLimit = 8): Promise<SearchProviderResult> {
-  const [social, web, githubOcr] = await Promise.all([
+  const [social, githubOcr] = await Promise.all([
     searchSocialCrawl(queryLimit),
-    searchBraveWeb(Math.min(queryLimit, 8)),
     searchGithubOcrCandidates(),
   ]);
 
   const byHash = new Map<string, SearchCandidateInput>();
-  for (const candidate of [...social.candidates, ...web.candidates, ...githubOcr.candidates]) {
+  for (const candidate of [...social.candidates, ...githubOcr.candidates]) {
     byHash.set(candidate.hash_fuente, candidate);
   }
 
-  return { candidates: [...byHash.values()], errors: [...social.errors, ...web.errors, ...githubOcr.errors] };
+  return { candidates: [...byHash.values()], errors: [...social.errors, ...githubOcr.errors] };
 }

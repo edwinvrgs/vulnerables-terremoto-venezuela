@@ -5,7 +5,6 @@ import { upsertFoundPersonCandidates } from "../src/lib/found-persons/ingest";
 async function main() {
   const originalFetch = globalThis.fetch;
   process.env.SOCIALCRAWL_API_KEY = "test_socialcrawl_key";
-  delete process.env.BRAVE_SEARCH_API_KEY;
 
   globalThis.fetch = async (input) => {
     const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
