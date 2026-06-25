@@ -1,9 +1,9 @@
 const NAME_PATTERNS = [
-  /(?:encontrad[oa]|localizad[oa]|apareci[oó]|ubicad[oa])\s+(?:a\s+)?([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/,
-  /([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})\s+(?:fue\s+)?(?:encontrad[oa]|localizad[oa]|ubicad[oa])/, 
+  /(?:[Ee]ncontrad[oa]|[Ll]ocalizad[oa]|[Aa]pareci[oó]|[Uu]bicad[oa])\s+(?:a\s+)?([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/,
+  /([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})\s+(?:fue\s+)?(?:[Ee]ncontrad[oa]|[Ll]ocalizad[oa]|[Uu]bicad[oa])/, 
 ];
 
-const LOCATION_PATTERN = /(?:en|refugio|hospital|sector|municipio)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñÁÉÍÓÚÑ\s.-]{2,80})/;
+const LOCATION_PATTERN = /(?:en|refugio|hospital|sector|municipio)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñÁÉÍÓÚÑ\s.-]{2,80})/i;
 
 export function extractFoundPerson(text: string) {
   const normalized = text.replace(/\s+/g, " ").trim();

@@ -469,9 +469,50 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   HAVING count(*) > 0;
 $$;
 
--- Expose ONLY the aggregate functions to anonymous visitors.
+-- Public, reviewed found-person list for /encontrados. SECURITY DEFINER bypasses
+-- RLS but returns ONLY coordinator-confirmed rows and a minimal public column set.
+CREATE OR REPLACE FUNCTION personas_encontradas_publicas()
+RETURNS TABLE (
+  nombre_completo    TEXT,
+  edad_aproximada    INT,
+  estado             TEXT,
+  municipio          TEXT,
+  ubicacion_texto    TEXT,
+  estado_hallazgo    TEXT,
+  confianza          TEXT,
+  fuente_url         TEXT,
+  fuente_plataforma  TEXT,
+  actualizado        TIMESTAMPTZ
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT
+    p.nombre_completo,
+    p.edad_aproximada,
+    p.estado,
+    p.municipio,
+    p.ubicacion_texto,
+    p.estado_hallazgo,
+    p.confianza,
+    f.url AS fuente_url,
+    f.plataforma AS fuente_plataforma,
+    p.updated_at AS actualizado
+  FROM personas_encontradas p
+  LEFT JOIN LATERAL (
+    SELECT url, plataforma
+    FROM fuentes_persona_encontrada
+    WHERE persona_id = p.id
+    ORDER BY created_at DESC
+    LIMIT 1
+  ) f ON TRUE
+  WHERE p.estado_verificacion = 'confirmada'
+  ORDER BY p.updated_at DESC
+  LIMIT 500;
+$$;
+
+-- Expose ONLY aggregate/minimized public functions to anonymous visitors.
 GRANT EXECUTE ON FUNCTION estadisticas_publicas() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION mapa_agregado()         TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION personas_encontradas_publicas() TO anon, authenticated;
 
 -- Lightweight dedup check for the registration form. Returns TRUE if a caso
 -- already exists for this cédula. SECURITY DEFINER since anon can't read casos.
