@@ -241,6 +241,15 @@ BEGIN
   RETURN s;
 END $$;
 
+-- Generic updated_at trigger used by coordinator-review tables below.
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+
 -- BEFORE INSERT/UPDATE on casos: recompute the full 0–100 score.
 CREATE OR REPLACE FUNCTION trg_prioridad_caso()
 RETURNS TRIGGER
@@ -703,6 +712,180 @@ $$;
 -- anon can EXECUTE; the route's Bearer check is the real gate.
 GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO authenticated;
 
+
+-- ----------------------------------------------------------------------------
+-- 9. PERSONAS ENCONTRADAS / LOCALIZADAS (coordinator-reviewed)
+-- ----------------------------------------------------------------------------
+-- Public-source intelligence for found/localized people. Automated ingestion only
+-- creates candidates; coordinators must verify before a person is treated as
+-- confirmed. Keep this dashboard private because it can contain PII.
+
+CREATE TABLE IF NOT EXISTS coordinadores (
+  user_id     UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  rol         TEXT NOT NULL DEFAULT 'coordinador' CHECK (rol IN ('coordinador','admin')),
+  activo      BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE coordinadores ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION is_coordinator(user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(
+    EXISTS (
+      SELECT 1
+      FROM coordinadores c
+      WHERE c.user_id = is_coordinator.user_id
+        AND c.activo = TRUE
+    ),
+    FALSE
+  );
+$$;
+
+DROP POLICY IF EXISTS coord_select_self ON coordinadores;
+CREATE POLICY coord_select_self ON coordinadores
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR is_coordinator(auth.uid()));
+
+CREATE TABLE IF NOT EXISTS personas_encontradas (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nombre                TEXT,
+  apellido              TEXT,
+  nombre_completo       TEXT NOT NULL,
+  edad_aproximada       INT CHECK (edad_aproximada IS NULL OR edad_aproximada BETWEEN 0 AND 120),
+  estado                TEXT,
+  municipio             TEXT,
+  ubicacion_texto       TEXT,
+  estado_hallazgo       TEXT NOT NULL DEFAULT 'por_verificar'
+                          CHECK (estado_hallazgo IN ('por_verificar','encontrada','con_vida','en_refugio','hospitalizada','fallecida_confirmada')),
+  confianza             TEXT NOT NULL DEFAULT 'baja'
+                          CHECK (confianza IN ('baja','media','alta')),
+  estado_verificacion   TEXT NOT NULL DEFAULT 'pendiente'
+                          CHECK (estado_verificacion IN ('pendiente','confirmada','descartada','duplicada')),
+  notas_internas        TEXT,
+  reviewed_by           UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  reviewed_at           TIMESTAMPTZ,
+  review_decision_reason TEXT,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS fuentes_persona_encontrada (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  persona_id            UUID NOT NULL REFERENCES personas_encontradas(id) ON DELETE CASCADE,
+  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','manual')),
+  url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
+  autor                 TEXT,
+  texto                 TEXT,
+  publicado_en          TIMESTAMPTZ,
+  detectado_en          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  hash_fuente           TEXT UNIQUE,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS candidatos_persona_encontrada (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','manual')),
+  url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
+  titulo                TEXT,
+  texto                 TEXT,
+  nombre_detectado      TEXT,
+  ubicacion_detectada   TEXT,
+  score_confianza       INT NOT NULL DEFAULT 0 CHECK (score_confianza BETWEEN 0 AND 100),
+  estado_revision       TEXT NOT NULL DEFAULT 'pendiente'
+                          CHECK (estado_revision IN ('pendiente','confirmada','descartada','duplicada')),
+  hash_fuente           TEXT UNIQUE,
+  raw                   JSONB NOT NULL DEFAULT '{}'::jsonb,
+  reviewed_by           UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  reviewed_at           TIMESTAMPTZ,
+  review_decision_reason TEXT,
+  expires_at            TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS review_decision_reason TEXT;
+ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS review_decision_reason TEXT;
+ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days');
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fuentes_persona_encontrada_url_http') THEN
+    ALTER TABLE fuentes_persona_encontrada ADD CONSTRAINT fuentes_persona_encontrada_url_http CHECK (url ~* '^https?://') NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'candidatos_persona_encontrada_url_http') THEN
+    ALTER TABLE candidatos_persona_encontrada ADD CONSTRAINT candidatos_persona_encontrada_url_http CHECK (url ~* '^https?://') NOT VALID;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_pe_nombre              ON personas_encontradas (nombre_completo);
+CREATE INDEX IF NOT EXISTS idx_pe_estado_verificacion ON personas_encontradas (estado_verificacion);
+CREATE INDEX IF NOT EXISTS idx_pe_ubicacion           ON personas_encontradas (estado, municipio);
+CREATE INDEX IF NOT EXISTS idx_fpe_persona            ON fuentes_persona_encontrada (persona_id);
+CREATE INDEX IF NOT EXISTS idx_cpe_revision_score     ON candidatos_persona_encontrada (estado_revision, score_confianza DESC);
+CREATE INDEX IF NOT EXISTS idx_cpe_created_at         ON candidatos_persona_encontrada (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_cpe_expires_at         ON candidatos_persona_encontrada (expires_at);
+
+DROP TRIGGER IF EXISTS trg_personas_encontradas_updated_at ON personas_encontradas;
+CREATE TRIGGER trg_personas_encontradas_updated_at
+BEFORE UPDATE ON personas_encontradas
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_candidatos_persona_encontrada_updated_at ON candidatos_persona_encontrada;
+CREATE TRIGGER trg_candidatos_persona_encontrada_updated_at
+BEFORE UPDATE ON candidatos_persona_encontrada
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+ALTER TABLE personas_encontradas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE fuentes_persona_encontrada ENABLE ROW LEVEL SECURITY;
+ALTER TABLE candidatos_persona_encontrada ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "authenticated read personas encontradas" ON personas_encontradas;
+DROP POLICY IF EXISTS "authenticated write personas encontradas" ON personas_encontradas;
+DROP POLICY IF EXISTS pe_select_coordinador ON personas_encontradas;
+DROP POLICY IF EXISTS pe_insert_coordinador ON personas_encontradas;
+DROP POLICY IF EXISTS pe_update_coordinador ON personas_encontradas;
+CREATE POLICY pe_select_coordinador ON personas_encontradas
+  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
+CREATE POLICY pe_insert_coordinador ON personas_encontradas
+  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
+CREATE POLICY pe_update_coordinador ON personas_encontradas
+  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
+
+DROP POLICY IF EXISTS "authenticated read fuentes persona encontrada" ON fuentes_persona_encontrada;
+DROP POLICY IF EXISTS "authenticated write fuentes persona encontrada" ON fuentes_persona_encontrada;
+DROP POLICY IF EXISTS fpe_select_coordinador ON fuentes_persona_encontrada;
+DROP POLICY IF EXISTS fpe_insert_coordinador ON fuentes_persona_encontrada;
+DROP POLICY IF EXISTS fpe_update_coordinador ON fuentes_persona_encontrada;
+CREATE POLICY fpe_select_coordinador ON fuentes_persona_encontrada
+  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
+CREATE POLICY fpe_insert_coordinador ON fuentes_persona_encontrada
+  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
+CREATE POLICY fpe_update_coordinador ON fuentes_persona_encontrada
+  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
+
+DROP POLICY IF EXISTS "authenticated read candidatos persona encontrada" ON candidatos_persona_encontrada;
+DROP POLICY IF EXISTS "authenticated write candidatos persona encontrada" ON candidatos_persona_encontrada;
+DROP POLICY IF EXISTS cpe_select_coordinador ON candidatos_persona_encontrada;
+DROP POLICY IF EXISTS cpe_insert_coordinador ON candidatos_persona_encontrada;
+DROP POLICY IF EXISTS cpe_update_coordinador ON candidatos_persona_encontrada;
+CREATE POLICY cpe_select_coordinador ON candidatos_persona_encontrada
+  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
+CREATE POLICY cpe_insert_coordinador ON candidatos_persona_encontrada
+  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
+CREATE POLICY cpe_update_coordinador ON candidatos_persona_encontrada
+  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
+
+GRANT SELECT ON coordinadores TO authenticated;
+GRANT EXECUTE ON FUNCTION is_coordinator(UUID) TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON personas_encontradas TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON fuentes_persona_encontrada TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON candidatos_persona_encontrada TO authenticated;
 -- ============================================================================
 -- End of setup.
 -- ============================================================================
