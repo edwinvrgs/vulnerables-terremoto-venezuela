@@ -112,7 +112,16 @@ export type CasoPublico = CasoDashboardBase & {
   num_discapacidad: number | null;
   personas: PersonaGrupoPublico[];
   condiciones: CondicionMedicaDashboard[];
+  comentarios: ComentarioCaso[];
   historial: HistorialEstadoDashboard[];
+};
+
+export type ComentarioCaso = {
+  id: string;
+  nombre: string;
+  contacto: string | null;
+  comentario: string;
+  created_at: string;
 };
 
 export type PublicDashboardPayload = {

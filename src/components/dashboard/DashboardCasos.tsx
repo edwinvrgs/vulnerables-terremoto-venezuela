@@ -36,15 +36,20 @@ export function DashboardCasos() {
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState<FiltrosDashboard>({});
 
+  async function cargarCasos() {
+    const resp = await fetch("/api/dashboard/public-cases", { cache: "no-store" });
+    const data = (await resp.json()) as PublicDashboardPayload & { error?: string };
+    if (!resp.ok) throw new Error(data.error ?? "No se pudieron cargar los casos");
+    return data.casos;
+  }
+
   useEffect(() => {
     let active = true;
     async function cargar() {
       try {
-        const resp = await fetch("/api/dashboard/public-cases", { cache: "no-store" });
-        const data = (await resp.json()) as PublicDashboardPayload & { error?: string };
-        if (!resp.ok) throw new Error(data.error ?? "No se pudieron cargar los casos");
+        const next = await cargarCasos();
         if (!active) return;
-        setCasos(data.casos);
+        setCasos(next);
       } catch (e) {
         if (!active) return;
         setError(e instanceof Error ? e.message : "No se pudieron cargar los casos");
@@ -57,6 +62,15 @@ export function DashboardCasos() {
       active = false;
     };
   }, []);
+
+  async function recargarCaso() {
+    try {
+      const next = await cargarCasos();
+      setCasos(next);
+    } catch {
+      // keep current data
+    }
+  }
 
   const visibles = useMemo(
     () => ordenarCasosDashboard(filtrarCasosDashboard(casos, filtros)),
@@ -143,13 +157,14 @@ export function DashboardCasos() {
                   onSelect={() =>
                     setSeleccionadoId((prev) => (prev === caso.id ? null : caso.id))
                   }
+                  onRecargar={recargarCaso}
                 />
               ))
             )}
           </section>
 
           <aside className="hidden xl:block">
-            {seleccionado && <DetalleCasoPublico caso={seleccionado} />}
+            {seleccionado && <DetalleCasoPublico caso={seleccionado} onRecargar={recargarCaso} />}
           </aside>
         </div>
       )}
@@ -170,10 +185,12 @@ function CasoCard({
   caso,
   selected,
   onSelect,
+  onRecargar,
 }: {
   caso: CasoPublico;
   selected: boolean;
   onSelect: () => void;
+  onRecargar?: () => Promise<void>;
 }) {
   const visual = prioridadVisual(caso);
   return (
@@ -205,7 +222,7 @@ function CasoCard({
 
       {selected && (
         <div className="border-t border-slate-100 xl:hidden">
-          <DetalleCasoPublico caso={caso} compact onClose={onSelect} />
+          <DetalleCasoPublico caso={caso} compact onClose={onSelect} onRecargar={onRecargar} />
         </div>
       )}
     </article>
@@ -216,10 +233,12 @@ function DetalleCasoPublico({
   caso,
   compact,
   onClose,
+  onRecargar,
 }: {
   caso: CasoPublico;
   compact?: boolean;
   onClose?: () => void;
+  onRecargar?: () => Promise<void>;
 }) {
   const visual = prioridadVisual(caso);
   const hace = diasDesde(caso.created_at);
@@ -319,6 +338,8 @@ function DetalleCasoPublico({
             ))}
           </Bloque>
         )}
+
+        <ComentariosSection caso={caso} onComentarioAgregado={() => { if (onRecargar) void onRecargar(); }} />
       </div>
 
       {compact && onClose && (
@@ -330,6 +351,118 @@ function DetalleCasoPublico({
           Cerrar
         </button>
       )}
+    </section>
+  );
+}
+
+function ComentariosSection({
+  caso,
+  onComentarioAgregado,
+}: {
+  caso: CasoPublico;
+  onComentarioAgregado: () => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [contacto, setContacto] = useState("");
+  const [comentario, setComentario] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
+  const [exito, setExito] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nombre.trim() || !comentario.trim()) return;
+    setEnviando(true);
+    setError("");
+    setExito(false);
+    try {
+      const resp = await fetch(`/api/dashboard/cases/${caso.id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: nombre.trim(), contacto: contacto.trim(), comentario: comentario.trim() }),
+      });
+      const data = (await resp.json()) as { error?: string };
+      if (!resp.ok) throw new Error(data.error ?? "No se pudo enviar el comentario");
+      setNombre("");
+      setContacto("");
+      setComentario("");
+      setExito(true);
+      onComentarioAgregado();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al enviar");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const content = (
+    <div className="space-y-4">
+      {caso.comentarios.length > 0 && (
+        <div className="space-y-3">
+          {caso.comentarios.map((c) => (
+            <div key={c.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-800">{c.nombre}</span>
+                <span className="text-xs text-slate-400">{diasDesde(c.created_at)}</span>
+              </div>
+              {c.contacto && <p className="text-xs text-slate-500">{c.contacto}</p>}
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{c.comentario}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <input
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          placeholder="Tu nombre *"
+          required
+          className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
+        />
+        <input
+          value={contacto}
+          onChange={(e) => setContacto(e.target.value)}
+          placeholder="Teléfono o email (opcional)"
+          className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
+        />
+        <textarea
+          value={comentario}
+          onChange={(e) => setComentario(e.target.value)}
+          placeholder="Escribe un comentario... *"
+          required
+          rows={3}
+          className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base"
+        />
+        {error && <p className="text-sm font-medium text-red-700">{error}</p>}
+        {exito && <p className="text-sm font-medium text-green-700">Comentario publicado.</p>}
+        <button
+          type="submit"
+          disabled={enviando || !nombre.trim() || !comentario.trim()}
+          className="min-h-11 w-full rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60"
+        >
+          {enviando ? "Enviando..." : "Publicar comentario"}
+        </button>
+      </form>
+    </div>
+  );
+
+  return (
+    <section>
+      <h3 className="font-bold text-slate-900">
+        Comentarios ({caso.comentarios.length})
+      </h3>
+      <div className="mt-2">
+        <div className="hidden xl:block">{content}</div>
+        <details className="xl:hidden">
+          <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+            {caso.comentarios.length > 0
+              ? "Ver comentarios o agregar uno"
+              : "Agregar comentario"}
+          </summary>
+          <div className="mt-3">{content}</div>
+        </details>
+      </div>
     </section>
   );
 }

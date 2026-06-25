@@ -160,6 +160,19 @@ CREATE TABLE IF NOT EXISTS coordinadores_aprobados (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Public comments on cases. Any visitor can leave a comment to share
+-- information about a case — name and comment required, contact optional.
+CREATE TABLE IF NOT EXISTS comentarios_casos (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  caso_id       UUID NOT NULL REFERENCES casos(id) ON DELETE CASCADE,
+  nombre        TEXT NOT NULL,
+  contacto      TEXT,
+  comentario    TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_comentarios_caso ON comentarios_casos (caso_id, created_at DESC);
+
 -- Migration: add new column to existing deployments before indexes reference it (safe to re-run)
 ALTER TABLE casos ADD COLUMN IF NOT EXISTS atrapado_escombros BOOLEAN DEFAULT FALSE;
 
@@ -356,6 +369,7 @@ ALTER TABLE condiciones_medicas     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE historial_estado        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solicitudes_coordinador ENABLE ROW LEVEL SECURITY;
 ALTER TABLE coordinadores_aprobados ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comentarios_casos ENABLE ROW LEVEL SECURITY;
 
 -- casos
 DROP POLICY IF EXISTS casos_insert_publico        ON casos;
@@ -397,6 +411,12 @@ CREATE POLICY sol_select_coordinador ON solicitudes_coordinador FOR SELECT TO au
     OR lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
   );
 
+-- comentarios_casos (anyone can read and post comments)
+DROP POLICY IF EXISTS com_insert_publico  ON comentarios_casos;
+DROP POLICY IF EXISTS com_select_publico  ON comentarios_casos;
+CREATE POLICY com_insert_publico ON comentarios_casos FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY com_select_publico ON comentarios_casos FOR SELECT TO anon, authenticated USING (true);
+
 -- coordinadores_aprobados (approved users may read only their own approval row)
 DROP POLICY IF EXISTS coord_select_propio ON coordinadores_aprobados;
 CREATE POLICY coord_select_propio ON coordinadores_aprobados FOR SELECT TO authenticated
@@ -417,7 +437,9 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT INSERT ON casos, personas_grupo, condiciones_medicas TO anon;
 GRANT SELECT, INSERT, UPDATE ON casos, personas_grupo, condiciones_medicas TO authenticated;
 GRANT INSERT ON solicitudes_coordinador TO anon;
+GRANT SELECT, INSERT ON comentarios_casos TO anon;
 GRANT SELECT, INSERT ON solicitudes_coordinador TO authenticated;
+GRANT SELECT, INSERT ON comentarios_casos TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON historial_estado TO authenticated;
 GRANT SELECT ON coordinadores_aprobados TO authenticated;
 REVOKE ALL ON FUNCTION es_coordinador_aprobado() FROM PUBLIC;
@@ -601,6 +623,19 @@ BEGIN
         FROM condiciones_medicas cm
         WHERE cm.caso_id = c.id
            OR cm.persona_grupo_id IN (SELECT id FROM personas_grupo WHERE caso_id = c.id)
+      ),
+      'comentarios', (
+        SELECT coalesce(jsonb_agg(
+          jsonb_build_object(
+            'id', co.id,
+            'nombre', co.nombre,
+            'contacto', co.contacto,
+            'comentario', co.comentario,
+            'created_at', co.created_at
+          ) ORDER BY co.created_at DESC
+        ), '[]'::jsonb)
+        FROM comentarios_casos co
+        WHERE co.caso_id = c.id
       ),
       'historial', (
         SELECT coalesce(jsonb_agg(
