@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CasoDetail } from "@/lib/dashboard";
-import { nombreCaso } from "@/lib/dashboard";
+import { casoTieneAlertaGps, nombreCaso } from "@/lib/dashboard";
 import {
   filtrarCasosDashboard,
   ordenarCasosDashboard,
@@ -191,7 +191,15 @@ export function DashboardCasos() {
       {error && <p className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-700">{error}</p>}
 
       {!loading && !error && vista === "mapa" && (
-        <MapaDashboardLazy casos={visibles} seleccionadoId={seleccionadoId} onSelect={setSeleccionadoId} />
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className="space-y-4">
+            <MapaDashboardLazy casos={visibles} seleccionadoId={seleccionadoId} onSelect={setSeleccionadoId} />
+            <CasosSinGPS casos={visibles} onSelect={setSeleccionadoId} />
+          </div>
+          <aside className="hidden xl:block">
+            {seleccionado && <DetalleCasoPublico caso={seleccionado} onRecargar={recargarCaso} />}
+          </aside>
+        </div>
       )}
 
       {!loading && !error && vista === "lista" && (
@@ -214,7 +222,44 @@ export function DashboardCasos() {
           </aside>
         </div>
       )}
+
+      {seleccionado && vista === "mapa" && (
+        <div className="xl:hidden">
+          <DetalleCasoPublico caso={seleccionado} onClose={() => setSeleccionadoId(null)} onRecargar={recargarCaso} />
+        </div>
+      )}
     </div>
+  );
+}
+
+function CasosSinGPS({ casos, onSelect }: { casos: CasoDetail[]; onSelect: (id: string) => void }) {
+  const sinGps = casos.filter((c) => c.lat == null || c.lng == null);
+  if (sinGps.length === 0) return null;
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h2 className="text-sm font-bold text-slate-900">
+        {sinGps.length} caso{sinGps.length === 1 ? "" : "s"} sin coordenadas
+      </h2>
+      <p className="mt-0.5 text-xs text-slate-500">No aparecen como pin en el mapa.</p>
+      <div className="mt-3 space-y-2">
+        {sinGps.map((caso) => (
+          <button
+            key={caso.id}
+            type="button"
+            onClick={() => onSelect(caso.id)}
+            className="block w-full rounded-lg border border-slate-100 p-2.5 text-left hover:bg-slate-50"
+          >
+            <span className="text-sm font-semibold text-slate-900">{nombreCaso(caso)}</span>
+            <span className="ml-2 text-xs text-slate-500">{caso.numero_caso}</span>
+            {casoTieneAlertaGps(caso) && (
+              <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
+                Atrapado sin GPS
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
