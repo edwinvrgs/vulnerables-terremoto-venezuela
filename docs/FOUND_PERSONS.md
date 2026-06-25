@@ -34,6 +34,16 @@ Si `SOCIALCRAWL_API_KEY` está configurado, el job consulta SocialCrawl como pro
 
 Se usa el endpoint universal `/search/everywhere` con `sources=twitter,instagram,facebook,tiktok`, se conservan solo URLs sociales públicas y se guarda metadata mínima (`provider`, `query`, `platform`, `request_id`). No se guarda el payload crudo completo para reducir exposición de PII incidental.
 
+### GitHub OCR — listas hospitalarias transcritas
+
+También se importa como fuente candidata el repo público `ecrespo/OCR-data_Terremoto_Venezuela_24062026`, fijado al commit `8d503853f07f0adab9ffa08e8dd513abe699353d`.
+
+- Lee solo archivos Markdown del dataset.
+- Extrae filas de tablas hospitalarias OCR.
+- Crea candidatos con `plataforma = github_ocr`.
+- Genera `hash_fuente` por fila (`commit + path + línea + nombre`) para evitar colisiones dentro de un mismo archivo.
+- No publica automáticamente personas, porque el dataset contiene PII sensible, menores, cédulas, lesiones y lecturas inciertas.
+
 ### Brave Search — fallback web
 
 Si `BRAVE_SEARCH_API_KEY` está configurado, Brave se usa como fallback/complemento para resultados web no sociales. Los resultados de dominios sociales se descartan en este proveedor para evitar duplicar la responsabilidad de SocialCrawl.
@@ -61,10 +71,11 @@ Notas:
 
 ## Dashboard
 
-Ruta inicial:
+Rutas:
 
 ```txt
-/dashboard/personas-encontradas
+/encontrados                    # público, solo confirmados vía RPC minimizada
+/dashboard/personas-encontradas # privado, coordinadores
 ```
 
-Muestra personas confirmadas y candidatos pendientes. La edición/confirmación detallada queda como siguiente iteración para mantener este PR pequeño y revisable.
+La página pública muestra únicamente personas revisadas y confirmadas. El dashboard privado muestra personas confirmadas y candidatos pendientes. La edición/confirmación detallada queda como siguiente iteración para mantener este PR pequeño y revisable.

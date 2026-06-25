@@ -815,7 +815,7 @@ CREATE TABLE IF NOT EXISTS personas_encontradas (
 CREATE TABLE IF NOT EXISTS fuentes_persona_encontrada (
   id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   persona_id            UUID NOT NULL REFERENCES personas_encontradas(id) ON DELETE CASCADE,
-  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','manual')),
+  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','github_ocr','manual')),
   url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
   autor                 TEXT,
   texto                 TEXT,
@@ -827,7 +827,7 @@ CREATE TABLE IF NOT EXISTS fuentes_persona_encontrada (
 
 CREATE TABLE IF NOT EXISTS candidatos_persona_encontrada (
   id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','manual')),
+  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','github_ocr','manual')),
   url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
   titulo                TEXT,
   texto                 TEXT,

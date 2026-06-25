@@ -6,7 +6,7 @@ import { isHttpUrl, requireSameOrigin } from "@/lib/security/request";
 import { createClient } from "@/lib/supabase/server";
 
 const CandidateSchema = z.object({
-  plataforma: z.enum(["google", "x", "instagram", "facebook", "tiktok", "web", "manual"]).default("manual"),
+  plataforma: z.enum(["google", "x", "instagram", "facebook", "tiktok", "web", "github_ocr", "manual"]).default("manual"),
   url: z.string().url().refine(isHttpUrl, "Only http(s) URLs are allowed"),
   titulo: z.string().max(300).optional(),
   texto: z.string().max(5000).optional(),

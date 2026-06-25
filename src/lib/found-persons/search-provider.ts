@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries, buildFoundPersonWebQueries } from "./queries";
 import { extractFoundPerson } from "./extract-person";
+import { searchGithubOcrCandidates } from "./ocr-github-source";
 import { isHttpUrl } from "@/lib/security/request";
 
 export type SearchCandidateInput = {
@@ -40,7 +41,7 @@ type BraveResponse = {
 };
 
 type CandidateSource = {
-  provider: "socialcrawl" | "brave";
+  provider: "socialcrawl" | "brave" | "github_ocr";
   query: string;
   url: string;
   title: string | null;
@@ -139,8 +140,12 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | null {
   const text = [source.title, source.text].filter(Boolean).join(". ");
   const extracted = extractFoundPerson(text);
 
+  const platform = source.platform && source.platform !== "search"
+    ? source.platform
+    : platformFromUrl(canonicalUrl);
+
   return {
-    plataforma: platformFromUrl(canonicalUrl),
+    plataforma: platform,
     url: canonicalUrl,
     titulo: source.title?.slice(0, 300) ?? null,
     texto: source.text?.slice(0, 5000) ?? null,
@@ -149,7 +154,7 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | null {
     raw: {
       provider: source.provider,
       query: source.query,
-      platform: source.platform ?? platformFromUrl(canonicalUrl),
+      platform,
       request_id: source.requestId ?? null,
     },
   };
@@ -271,13 +276,14 @@ async function searchBraveWeb(queryLimit: number): Promise<SearchProviderResult>
 }
 
 export async function searchFoundPersonCandidates(queryLimit = 8): Promise<SearchProviderResult> {
-  const [social, web] = await Promise.all([
+  const [social, web, githubOcr] = await Promise.all([
     searchSocialCrawl(queryLimit),
     searchBraveWeb(Math.min(queryLimit, 8)),
+    searchGithubOcrCandidates(),
   ]);
 
   const byUrl = new Map<string, SearchCandidateInput>();
-  for (const candidate of [...social.candidates, ...web.candidates]) {
+  for (const candidate of [...social.candidates, ...web.candidates, ...githubOcr.candidates]) {
     const existing = byUrl.get(candidate.url);
     if (!existing || candidate.score_confianza > existing.score_confianza) {
       byUrl.set(candidate.url, candidate);
@@ -286,6 +292,6 @@ export async function searchFoundPersonCandidates(queryLimit = 8): Promise<Searc
 
   return {
     candidates: [...byUrl.values()].sort((a, b) => b.score_confianza - a.score_confianza),
-    errors: [...social.errors, ...web.errors],
+    errors: [...social.errors, ...web.errors, ...githubOcr.errors],
   };
 }

@@ -5,6 +5,7 @@ export const FOUND_PERSON_PLATFORMS = [
   "facebook",
   "tiktok",
   "web",
+  "github_ocr",
   "manual",
 ] as const;
 
