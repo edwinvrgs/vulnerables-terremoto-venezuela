@@ -9,7 +9,7 @@ Este módulo ayuda a coordinadores a revisar reportes públicos de personas que 
 - Mantener siempre la URL de la fuente original.
 - No inferir fallecimientos, lesiones o identidad sensible sin una fuente explícita y verificable.
 - Evitar scraping agresivo, sesiones privadas, credenciales personales o saltar controles anti-bot.
-- Este dashboard contiene PII potencial y debe permanecer privado para coordinadores.
+- Los candidatos contienen PII potencial y deben permanecer privados para coordinadores hasta su revisión.
 
 ## Flujo
 
@@ -66,16 +66,15 @@ Notas:
 ## Endpoints
 
 - `POST /api/found-persons/search` — busca y guarda candidatos desde proveedores configurados.
-- `GET /api/found-persons/candidates` — lista candidatos pendientes visibles al usuario autenticado/coordinador.
+- `GET /api/found-persons/candidates` — lista candidatos pendientes para usuarios autenticados/coordinadores.
 - `POST /api/found-persons/candidates` — carga manual de una fuente pública.
 
-## Dashboard
+## Página pública
 
-Rutas:
+Ruta:
 
 ```txt
-/encontrados                    # público, solo confirmados vía RPC minimizada
-/dashboard/personas-encontradas # privado, coordinadores
+/encontrados # público, solo confirmados vía RPC minimizada
 ```
 
-La página pública muestra únicamente personas revisadas y confirmadas. El dashboard privado muestra personas confirmadas y candidatos pendientes. La edición/confirmación detallada queda como siguiente iteración para mantener este PR pequeño y revisable.
+La página pública muestra únicamente personas revisadas y confirmadas. La revisión/confirmación de candidatos queda disponible vía API para una futura superficie administrativa separada.
