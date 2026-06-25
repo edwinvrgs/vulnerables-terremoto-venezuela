@@ -34,14 +34,16 @@ production database.
 - Offline (Phase 1): localStorage draft autosave + pending-submission queue flushed on reconnect.
 - Submission generates UUIDs + case number (`VEN-YYYY-XXXXXXXX`) client-side; confirmation screen.
 
-### Coordinator dashboard (`/dashboard`) — MVP
-- Public access page with coordinator/rescuer access request form and magic-link login.
-- Approval source: active rows in `coordinadores_aprobados`; approval is manual in Supabase for v1.
-- Approved dashboard: responsive triage cards/list, quick filters/search, case detail panel, status changes, assignment, internal notes, and operational map tab.
-- Uses `proxy.ts` for Supabase session refresh and server routes protected by both auth checks and RLS.
+### Estructuras — public damage map (`/estructuras`, `/estructuras/reportar`)
+- New **public** surface: community reports of damaged buildings, blocked roads and service failures. Distinct from `casos` — no PII, so anon may read.
+- **Auto-moderation, no manual approval**: 👍/👎 votes + 🚩 abuse flags drive `nivel_confianza` and `auto_oculto`, implemented as Postgres `GENERATED … STORED` columns (one source of truth, no recompute trigger).
+- DB: `supabase/estructuras.sql` (additive, idempotent) — tables `estructuras` / `estructuras_votos` / `estructuras_flags`, RLS (anon SELECT visible + INSERT), and `SECURITY DEFINER` RPCs `votar_estructura` / `reportar_abuso_estructura`.
+- App: `/estructuras` (Leaflet map + filters + voteable cards), `/estructuras/reportar` (RHF+Zod form, GPS/tap-to-place, Turnstile, honeypot). API routes under `/api/estructuras`. IP/phone hashed server-side (`src/lib/hash.ts`); phone hash = anti-bot "mini-usuario".
+- ⚠️ **To deploy**: run `supabase/estructuras.sql` in the SQL Editor; optionally set `ESTRUCTURAS_HASH_SALT`; regenerate `database.types.ts`.
 
 ### Verified
 - `tsc`, ESLint, `next build`, production server smoke test, **live DB end-to-end submission**, Vercel deploy.
+- Estructuras: `tsc --noEmit` clean, ESLint clean, `next build` passes (routes `/estructuras`, `/estructuras/reportar`, `/api/estructuras[/…]` present). DB migration pending manual apply.
 
 ---
 

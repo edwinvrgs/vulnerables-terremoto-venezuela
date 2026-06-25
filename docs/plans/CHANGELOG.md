@@ -4,15 +4,42 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
-## 2026-06-25 — Coordinator dashboard MVP
+## 2026-06-25 — Estructuras: foto opcional + CTA en el landing
 
 ### Added
-- **`/dashboard` public access surface** — visible to everyone with a coordinator/rescuer access request form and magic-link login.
-- **Approved coordinator registry** — new `coordinadores_aprobados` table and `es_coordinador_aprobado()` helper. Authenticated users must be approved before reading/updating victim data.
-- **Dashboard RLS hardening** — `casos`, `personas_grupo`, `condiciones_medicas`, and `historial_estado` now require approved coordinator access for SELECT/UPDATE.
-- **Responsive triage view** — mobile cards and desktop/tablet list with detail panel, priority ordering, quick filters, search, status actions, assignment, and internal notes.
-- **Operational map tab** — Leaflet map for cases with coordinates plus an explicit list of cases without GPS so they do not disappear from operations.
-- **Supabase session proxy** — `proxy.ts` refreshes auth cookies for dashboard sessions under Next 16.
+- **Foto opcional en el reporte de estructuras** (Supabase Storage). Bucket
+  público `estructuras-fotos` (≤3 MB, solo jpeg/png/webp, forzado a nivel de
+  bucket); RLS: anon puede INSERT pero no update/delete, lectura pública.
+  Columna `estructuras.foto_url`. La imagen se **comprime y se le quita el EXIF
+  en el navegador** vía canvas (sin dependencias) — esto borra el GPS embebido
+  por privacidad — y se sube con el cliente anon. El route handler solo acepta
+  `foto_url` si apunta a nuestro bucket. Miniatura en la tarjeta (abre la foto
+  completa) y vista previa con "quitar" en el formulario.
+- **CTA "Mapa de daños"** destacado en el landing (`/`), además del enlace del
+  header, para descubrir la superficie de estructuras.
+
+---
+
+## 2026-06-25 — Estructuras: public community-validated damage map
+
+New **public surface** (`/estructuras`) for reporting and validating damage to
+infrastructure — buildings, roads, services. Unlike `casos` (private, PII,
+coordinator-only), structures are public information, so anon may read them. No
+manual approval: the community self-moderates via 👍/👎 + abuse flags.
+
+### Added
+- **`supabase/estructuras.sql`** — additive, idempotent migration. Tables `estructuras`, `estructuras_votos`, `estructuras_flags`. RLS: anon SELECT (only live, non-hidden rows) + INSERT; votes/flags written exclusively through `SECURITY DEFINER` RPCs (`votar_estructura`, `reportar_abuso_estructura`) so anon never touches those tables directly and IP/phone hashes are never exposed.
+- **Auto-moderation as generated columns** — `nivel_confianza` (`sin_verificar` / `confirmado` / `reportado`) and `auto_oculto` are `GENERATED ALWAYS … STORED` from the vote/flag counts. One source of truth, no recompute trigger. Thresholds mirrored in `src/lib/estructuras.ts` ↔ the SQL.
+- **`/estructuras`** — public page: Leaflet map (severity-colored `CircleMarker`s) + category filters + cards with confidence chip, 👍/👎 voting, and 🚩 abuse reporting.
+- **`/estructuras/reportar`** — RHF + Zod form (category, severity 1–3, structure status, location via GPS/tap-to-place map, source). Turnstile-verified, honeypot field. No personal data requested.
+- **API routes** — `GET/POST /api/estructuras`, `POST /api/estructuras/[id]/voto`, `POST /api/estructuras/[id]/reporte`. Create is Turnstile-verified; vote/flag hash the IP/phone server-side (`src/lib/hash.ts`) and call the RPCs.
+- **Anti-abuse "mini-usuario"** — flagging requires a phone, stored only as a salted hash (`ESTRUCTURAS_HASH_SALT`); one flag per phone, one vote per hashed IP. New shared `src/lib/turnstile.ts`.
+- **Constants/schema** — `CATEGORIA_ESTRUCTURA`, `ESTADO_ESTRUCTURA`, `SEVERIDAD_ESTRUCTURA`, `NIVEL_CONFIANZA` in `src/lib/constants.ts` (slugs in sync with the SQL); `estructuraSchema` + `defaultEstructura` in `src/lib/schemas.ts`.
+- **Landing nav** — "Mapa de daños" link added to the header.
+
+### Notes
+- Optional `ejecutar_retencion_estructuras()` for the existing retention cron (structures have no PII → hard-delete only).
+- After applying the migration, regenerate `database.types.ts` to type the new tables/RPCs (currently `Database = any`, so queries compile untyped).
 
 ---
 

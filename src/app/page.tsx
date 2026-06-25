@@ -54,7 +54,13 @@ export default async function Home() {
               href="/dashboard"
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Coordinadores
+              Casos activos
+            </Link>
+            <Link
+              href="/estructuras"
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+            >
+              Mapa de daños
             </Link>
             <Link
               href="/registro"
@@ -107,16 +113,42 @@ export default async function Home() {
           </div>
         </section>
 
+        {/* Mapa de daños — superficie pública de estructuras */}
+        <section className="mx-auto max-w-6xl px-4 pt-10 sm:pt-14">
+          <Link
+            href="/estructuras"
+            className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-6"
+          >
+            <span className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </span>
+            <div className="flex-1">
+              <h2 className="text-lg font-bold text-slate-900">Mapa de daños y estructuras</h2>
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                Edificios dañados, vías bloqueadas y fallas de servicios reportados por la
+                comunidad. Explora el mapa o reporta un daño que viste.
+              </p>
+            </div>
+            <span className="inline-flex flex-none items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">
+              Ver el mapa
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+            </span>
+          </Link>
+        </section>
+
         {/* Counters */}
         <section
           aria-labelledby="stats-h"
-          className="mx-auto max-w-6xl px-4 py-8"
+          className="mx-auto max-w-6xl px-4 pt-10 pb-12 sm:pt-14"
         >
           <h2 id="stats-h" className="sr-only">
             Estadísticas generales
           </h2>
           {stats.atrapados > 0 && (
-            <div className="rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
+            <div className="mb-6 rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
                 Personas atrapadas bajo escombros
               </p>
@@ -131,38 +163,23 @@ export default async function Home() {
               </p>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Un único grid homogéneo: 9 tarjetas → 3×3 en desktop, todas del mismo tamaño */}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <StatCard label="Reportes totales" value={nf(stats.total_reportes)} />
-            <StatCard
-              label="Personas afectadas"
-              value={nf(stats.personas_afectadas)}
-            />
+            <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} />
             <StatCard label="En refugios" value={nf(stats.en_refugio)} />
-            <StatCard
-              label="En la calle"
-              value={nf(stats.en_calle)}
-              accent="text-urgente"
-            />
+            <StatCard label="En la calle" value={nf(stats.en_calle)} accent="text-urgente" />
             <StatCard
               label="Casos médicos críticos"
               value={nf(stats.casos_medicos_criticos)}
               accent="text-critica"
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatCard label="Niños en grupos" value={nf(stats.ninos_afectados)} />
             <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} />
-            <StatCard
-              label="Con discapacidad"
-              value={nf(stats.discapacidad_afectados)}
-            />
-            <StatCard
-              label="Heridos graves"
-              value={nf(stats.heridos_graves)}
-              accent="text-critica"
-            />
+            <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} />
+            <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} accent="text-critica" />
           </div>
-          <p className="mt-3 text-xs text-slate-500">
+          <p className="mt-5 text-xs text-slate-500">
             Datos actualizados: {actualizado}. Recarga la página para ver los más
             recientes.
           </p>
