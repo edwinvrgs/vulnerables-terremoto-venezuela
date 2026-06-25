@@ -413,6 +413,7 @@ export const estructuraSchema = z
     lng: z.number().min(-180).max(180).optional(),
     ubicacion_aproximada: z.boolean(),
     fuente: z.string().trim().max(160).optional(),
+    foto_url: z.string().url().max(500).optional(), // URL pública en Supabase Storage
     website: z.string().max(200).optional(), // honeypot
   })
   .superRefine((e, ctx) => {

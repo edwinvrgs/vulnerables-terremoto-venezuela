@@ -4,6 +4,22 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Estructuras: foto opcional + CTA en el landing
+
+### Added
+- **Foto opcional en el reporte de estructuras** (Supabase Storage). Bucket
+  público `estructuras-fotos` (≤3 MB, solo jpeg/png/webp, forzado a nivel de
+  bucket); RLS: anon puede INSERT pero no update/delete, lectura pública.
+  Columna `estructuras.foto_url`. La imagen se **comprime y se le quita el EXIF
+  en el navegador** vía canvas (sin dependencias) — esto borra el GPS embebido
+  por privacidad — y se sube con el cliente anon. El route handler solo acepta
+  `foto_url` si apunta a nuestro bucket. Miniatura en la tarjeta (abre la foto
+  completa) y vista previa con "quitar" en el formulario.
+- **CTA "Mapa de daños"** destacado en el landing (`/`), además del enlace del
+  header, para descubrir la superficie de estructuras.
+
+---
+
 ## 2026-06-25 — Estructuras: public community-validated damage map
 
 New **public surface** (`/estructuras`) for reporting and validating damage to

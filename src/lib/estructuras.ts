@@ -27,6 +27,7 @@ export type Estructura = {
   up_votos: number;
   down_votos: number;
   nivel_confianza: string; // sin_verificar | confirmado | reportado
+  foto_url: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -145,4 +146,62 @@ export function setVotoLocal(id: string, valor: 1 | -1): void {
   } catch {
     /* ignore quota errors */
   }
+}
+
+/* --------------------------- foto del reporte ----------------------------- */
+// Comprime una imagen redibujándola en un canvas (máx 1600px, JPEG 0.8). El
+// re-encode elimina los metadatos EXIF — incluido el GPS embebido, importante
+// para privacidad. Sin dependencias. Devuelve un Blob listo para subir.
+export const FOTO_MAX_BYTES = 8 * 1024 * 1024; // límite de entrada (antes de comprimir)
+export const FOTO_TIPOS = ["image/jpeg", "image/png", "image/webp"];
+
+export function comprimirImagen(file: File, maxLado = 1600, calidad = 0.8): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+      const w = Math.round(img.width * escala);
+      const h = Math.round(img.height * escala);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("No se pudo procesar la imagen"));
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("No se pudo procesar la imagen"))),
+        "image/jpeg",
+        calidad,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Archivo de imagen inválido"));
+    };
+    img.src = url;
+  });
+}
+
+// Sube la foto al bucket público `estructuras-fotos` con el cliente anon del
+// navegador (RLS permite solo INSERT). Devuelve la URL pública.
+export async function subirFotoEstructura(file: File): Promise<string> {
+  if (!FOTO_TIPOS.includes(file.type)) {
+    throw new Error("Formato no admitido. Usa JPG, PNG o WEBP.");
+  }
+  if (file.size > FOTO_MAX_BYTES) {
+    throw new Error("La imagen es demasiado grande (máx. 8 MB).");
+  }
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  const blob = await comprimirImagen(file);
+  // Nombre aleatorio sin datos del usuario; siempre .jpg tras comprimir.
+  const nombre = `${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage
+    .from("estructuras-fotos")
+    .upload(nombre, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error("No se pudo subir la foto. Intenta de nuevo.");
+  const { data } = supabase.storage.from("estructuras-fotos").getPublicUrl(nombre);
+  return data.publicUrl;
 }

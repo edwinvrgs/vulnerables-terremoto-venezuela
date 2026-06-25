@@ -248,6 +248,37 @@ BEGIN
 END $$;
 GRANT EXECUTE ON FUNCTION ejecutar_retencion_estructuras() TO authenticated;
 
+-- ----------------------------------------------------------------------------
+-- 5. FOTO DEL REPORTE (opcional) — Supabase Storage
+--    Una foto pública por estructura. La imagen se comprime y se le quita el
+--    EXIF en el navegador antes de subir (privacidad: borra el GPS embebido).
+--    El bucket es público de lectura (la info de daños es pública) y solo
+--    permite INSERT a anon/authenticated — nunca update/delete. Límite de
+--    tamaño y tipos forzado a nivel de bucket (no depende del cliente).
+-- ----------------------------------------------------------------------------
+
+-- Columna en estructuras (segura de re-ejecutar sobre BDs ya creadas).
+ALTER TABLE estructuras ADD COLUMN IF NOT EXISTS foto_url TEXT;
+
+-- Bucket: público, ≤3 MB, solo imágenes.
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('estructuras-fotos', 'estructuras-fotos', true, 3145728,
+        ARRAY['image/jpeg','image/png','image/webp'])
+ON CONFLICT (id) DO UPDATE
+  SET public = EXCLUDED.public,
+      file_size_limit = EXCLUDED.file_size_limit,
+      allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+-- anon puede SUBIR (insert) pero no modificar ni borrar; lectura pública.
+DROP POLICY IF EXISTS est_fotos_insert ON storage.objects;
+DROP POLICY IF EXISTS est_fotos_select ON storage.objects;
+CREATE POLICY est_fotos_insert ON storage.objects
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (bucket_id = 'estructuras-fotos');
+CREATE POLICY est_fotos_select ON storage.objects
+  FOR SELECT TO anon, authenticated
+  USING (bucket_id = 'estructuras-fotos');
+
 -- ============================================================================
 -- Fin de la migración de estructuras.
 -- ============================================================================

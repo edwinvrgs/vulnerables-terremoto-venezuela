@@ -165,6 +165,24 @@ export function EstructuraCard({
         <p className="mt-1 line-clamp-2 text-sm text-slate-600">{estructura.descripcion}</p>
       )}
 
+      {estructura.foto_url && (
+        <a
+          href={estructura.foto_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={stop}
+          className="mt-2 block overflow-hidden rounded-lg border border-slate-200"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={estructura.foto_url}
+            alt={`Foto del reporte: ${estructura.titulo}`}
+            loading="lazy"
+            className="h-36 w-full object-cover transition-transform duration-200 hover:scale-[1.03]"
+          />
+        </a>
+      )}
+
       {(lugar || estructura.direccion) && (
         <p className="mt-1.5 flex items-start gap-1 text-xs text-slate-400">
           <IconPin size={13} className="mt-px flex-none" />

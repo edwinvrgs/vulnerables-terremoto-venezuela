@@ -10,7 +10,7 @@ import type { Estructura } from "@/lib/estructuras";
 export const dynamic = "force-dynamic";
 
 const PUBLIC_COLUMNS =
-  "id,categoria,titulo,descripcion,severidad,estado_estructura,estado,municipio,zona,direccion,lat,lng,ubicacion_aproximada,fuente,up_votos,down_votos,nivel_confianza,created_at,updated_at";
+  "id,categoria,titulo,descripcion,severidad,estado_estructura,estado,municipio,zona,direccion,lat,lng,ubicacion_aproximada,fuente,up_votos,down_votos,nivel_confianza,foto_url,created_at,updated_at";
 
 /** GET — list visible structures (RLS already hides deleted / auto-hidden). */
 export async function GET(req: NextRequest) {
@@ -76,6 +76,13 @@ export async function POST(req: NextRequest) {
   const orNull = (v: unknown) => (v === "" || v === undefined ? null : v);
   const id = crypto.randomUUID();
 
+  // La foto solo se acepta si es una URL pública de NUESTRO bucket (evita
+  // inyectar URLs externas / abuso). El cliente la sube antes y manda la URL.
+  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const fotoOk =
+    typeof data.foto_url === "string" &&
+    data.foto_url.startsWith(`${baseUrl}/storage/v1/object/public/estructuras-fotos/`);
+
   const row = {
     id,
     categoria: data.categoria,
@@ -91,6 +98,7 @@ export async function POST(req: NextRequest) {
     lng: data.lng ?? null,
     ubicacion_aproximada: data.ubicacion_aproximada,
     fuente: orNull(data.fuente),
+    foto_url: fotoOk ? data.foto_url : null,
   };
 
   const supabase = createPublicClient();

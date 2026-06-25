@@ -24,8 +24,8 @@ import {
 } from "@/lib/constants";
 import { ESTADOS, municipiosDe } from "@/data/venezuela";
 import { getDevicePosition } from "@/lib/geocoding";
-import { reportarEstructura } from "@/lib/estructuras";
-import { IconLocate } from "@/components/estructuras/icons";
+import { reportarEstructura, subirFotoEstructura } from "@/lib/estructuras";
+import { IconCamera, IconLocate, IconX } from "@/components/estructuras/icons";
 import {
   SelectField,
   TextField,
@@ -178,6 +178,97 @@ function UbicacionMapa() {
   );
 }
 
+/* --- Foto opcional: comprime + sube al subir, guarda la URL en el form --- */
+function FotoField() {
+  const { setValue } = useFormContext<EstructuraForm>();
+  const [preview, setPreview] = useState<string | null>(null);
+  const [estado, setEstado] = useState<"idle" | "subiendo" | "ok" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // permite re-seleccionar el mismo archivo
+    if (!file) return;
+    setError(null);
+    setEstado("subiendo");
+    try {
+      const url = await subirFotoEstructura(file);
+      setValue("foto_url", url, { shouldDirty: true });
+      setPreview(url);
+      setEstado("ok");
+    } catch (err) {
+      setEstado("error");
+      setError(err instanceof Error ? err.message : "No se pudo subir la foto");
+    }
+  }
+
+  function quitar() {
+    setValue("foto_url", undefined, { shouldDirty: true });
+    setPreview(null);
+    setEstado("idle");
+    setError(null);
+  }
+
+  return (
+    <div className="space-y-2">
+      <span className="block text-sm font-medium text-slate-800">Foto (opcional)</span>
+      <p className="text-xs text-slate-500">
+        Ayuda a verificar el reporte. Se comprime y se le quitan los metadatos
+        (incluida la ubicación GPS de la foto) antes de subir.
+      </p>
+
+      {preview ? (
+        <div className="relative inline-block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={preview}
+            alt="Vista previa del daño"
+            className="h-40 w-auto rounded-lg border border-slate-200 object-cover"
+          />
+          <button
+            type="button"
+            onClick={quitar}
+            aria-label="Quitar foto"
+            className="absolute right-2 top-2 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-600 shadow hover:bg-white hover:text-critica"
+          >
+            <IconX size={16} />
+          </button>
+        </div>
+      ) : (
+        <label
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-brand-400 hover:bg-slate-50 ${
+            estado === "subiendo" ? "pointer-events-none opacity-60" : ""
+          }`}
+        >
+          {estado === "subiendo" ? (
+            <>
+              <span className="est-spin" aria-hidden="true" />
+              Subiendo…
+            </>
+          ) : (
+            <>
+              <IconCamera size={18} />
+              Añadir foto
+            </>
+          )}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+            className="hidden"
+            onChange={onFile}
+          />
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="text-sm font-medium text-critica">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function ReportarEstructuraForm() {
   const router = useRouter();
   const methods = useForm<EstructuraForm>({
@@ -265,6 +356,7 @@ export default function ReportarEstructuraForm() {
           label="Fuente (opcional)"
           placeholder="Ej: observación directa, medio de prensa…"
         />
+        <FotoField />
 
         {/* honeypot anti-bot */}
         <input

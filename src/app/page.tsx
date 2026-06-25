@@ -101,6 +101,32 @@ export default async function Home() {
           </div>
         </section>
 
+        {/* Mapa de daños — superficie pública de estructuras */}
+        <section className="mx-auto max-w-6xl px-4">
+          <Link
+            href="/estructuras"
+            className="flex flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-5"
+          >
+            <span className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </span>
+            <div className="flex-1">
+              <h2 className="text-lg font-bold text-slate-900">Mapa de daños y estructuras</h2>
+              <p className="mt-0.5 text-sm text-slate-600">
+                Edificios dañados, vías bloqueadas y fallas de servicios reportados por la
+                comunidad. Explora el mapa o reporta un daño que viste.
+              </p>
+            </div>
+            <span className="inline-flex flex-none items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">
+              Ver el mapa
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+            </span>
+          </Link>
+        </section>
+
         {/* Counters */}
         <section
           aria-labelledby="stats-h"
