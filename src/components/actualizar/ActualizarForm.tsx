@@ -8,9 +8,11 @@ import {
   actualizarSchema,
   defaultActualizar,
   type ActualizarData,
+  type Persona,
 } from "@/lib/schemas";
 import { TextField } from "@/components/form/fields";
 import { PasoSituacion } from "@/components/registro/PasoSituacion";
+import { PasoGrupo } from "@/components/registro/PasoGrupo";
 
 type Fase = "buscar" | "editar" | "confirmado";
 
@@ -22,6 +24,36 @@ const ESTADO_LABELS: Record<string, string> = {
   cerrado: "Cerrado",
   duplicado: "Duplicado",
 };
+
+function mapPersona(p: Record<string, unknown>): Persona {
+  const medica = (p.medica ?? {}) as Record<string, unknown>;
+  return {
+    nombre: String(p.nombre ?? ""),
+    cedula: String(p.cedula ?? ""),
+    fecha_nacimiento: String(p.fecha_nacimiento ?? ""),
+    relacion: String(p.relacion ?? ""),
+    tiene_discapacidad: Boolean(p.tiene_discapacidad),
+    esta_herido: Boolean(p.esta_herido),
+    severidad_lesion: String(p.severidad_lesion ?? ""),
+    recibio_atencion: Boolean(p.recibio_atencion),
+    tiene_condicion_cronica: Boolean(p.tiene_condicion_cronica),
+    medica: {
+      condiciones: Array.isArray(medica.condiciones)
+        ? (medica.condiciones as string[])
+        : [],
+      requiere_medicacion: Boolean(medica.requiere_medicacion),
+      medicamentos: String(medica.medicamentos ?? ""),
+      dias_medicacion: String(medica.dias_medicacion ?? ""),
+      requiere_equipo: Boolean(medica.requiere_equipo),
+      tipo_equipo: Array.isArray(medica.tipo_equipo)
+        ? (medica.tipo_equipo as string[])
+        : [],
+      estado_equipo: String(medica.estado_equipo ?? ""),
+      recibe_tratamiento: Boolean(medica.recibe_tratamiento),
+      lugar_tratamiento: String(medica.lugar_tratamiento ?? ""),
+    },
+  };
+}
 
 export function ActualizarForm() {
   const [fase, setFase] = useState<Fase>("buscar");
@@ -60,7 +92,10 @@ export function ActualizarForm() {
       const c = data.caso!;
       setEstadoCaso(String(c.estado_caso ?? ""));
 
-      // Pre-populate the RHF form with current values
+      const personas = Array.isArray(c.personas)
+        ? (c.personas as Record<string, unknown>[]).map(mapPersona)
+        : [];
+
       methods.reset({
         telefono: String(c.telefono ?? ""),
         telefono2: String(c.telefono2 ?? ""),
@@ -76,6 +111,7 @@ export function ActualizarForm() {
           necesidades: Array.isArray(c.necesidades) ? (c.necesidades as string[]) : [],
           notas: String(c.notas ?? ""),
         },
+        grupo: { personas },
       });
       setFase("editar");
     } catch (err) {
@@ -102,6 +138,7 @@ export function ActualizarForm() {
         tiene_electricidad: data.situacion.tiene_electricidad,
         necesidades: data.situacion.necesidades,
         notas: data.situacion.notas || null,
+        personas: data.grupo.personas,
       };
       const resp = await fetch("/api/actualizar", {
         method: "PATCH",
@@ -170,6 +207,14 @@ export function ActualizarForm() {
           <div>
             <h3 className="mb-4 text-base font-bold text-slate-900">Situación actual</h3>
             <PasoSituacion />
+          </div>
+
+          <div>
+            <h3 className="mb-4 text-base font-bold text-slate-900">Grupo familiar</h3>
+            <p className="mb-4 text-sm text-slate-600">
+              Agrega, edita o elimina personas del grupo. Los datos anteriores ya están cargados.
+            </p>
+            <PasoGrupo />
           </div>
 
           {enviarError && (

@@ -455,8 +455,8 @@ GRANT EXECUTE ON FUNCTION existe_cedula(TEXT) TO anon, authenticated;
 --    act as narrow capability-style gates.
 -- ----------------------------------------------------------------------------
 
--- Read back the victim-visible fields for a case (no PII beyond what the
--- victim already knows, no internal coordinator notes or priority score).
+-- Read back the victim-visible fields for a case including group members.
+-- No coordinator-internal data is returned.
 CREATE OR REPLACE FUNCTION obtener_caso_propio(p_cedula TEXT, p_numero_caso TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -466,22 +466,49 @@ BEGIN
   SELECT jsonb_build_object(
     'numero_caso',        c.numero_caso,
     'estado_caso',        c.estado_caso,
-    'telefono',           c.telefono,
-    'telefono2',          c.telefono2,
-    'donde_esta',         c.donde_esta,
-    'nombre_refugio',     c.nombre_refugio,
-    'condicion_vivienda', c.condicion_vivienda,
+    'telefono',           coalesce(c.telefono, ''),
+    'telefono2',          coalesce(c.telefono2, ''),
+    'donde_esta',         coalesce(c.donde_esta, ''),
+    'nombre_refugio',     coalesce(c.nombre_refugio, ''),
+    'condicion_vivienda', coalesce(c.condicion_vivienda, ''),
     'pct_dano',           c.pct_dano,
-    'dias_comida',        c.dias_comida,
-    'tiene_ropa',         c.tiene_ropa,
-    'tiene_agua',         c.tiene_agua,
-    'tiene_electricidad', c.tiene_electricidad,
-    'necesidades',        c.necesidades,
-    'notas',              c.notas,
-    'esta_herido',        c.esta_herido,
-    'severidad_lesion',   c.severidad_lesion,
-    'recibio_atencion',   c.recibio_atencion,
-    'updated_at',         c.updated_at
+    'dias_comida',        coalesce(c.dias_comida, ''),
+    'tiene_ropa',         coalesce(c.tiene_ropa, false),
+    'tiene_agua',         coalesce(c.tiene_agua, false),
+    'tiene_electricidad', coalesce(c.tiene_electricidad, false),
+    'necesidades',        coalesce(to_jsonb(c.necesidades), '[]'::jsonb),
+    'notas',              coalesce(c.notas, ''),
+    'updated_at',         c.updated_at,
+    -- Group members with their medical conditions shaped for the form schema
+    'personas', (
+      SELECT coalesce(jsonb_agg(
+        jsonb_build_object(
+          'nombre',              coalesce(pg.nombre, ''),
+          'cedula',              coalesce(pg.cedula, ''),
+          'fecha_nacimiento',    coalesce(to_char(pg.fecha_nacimiento, 'YYYY-MM-DD'), ''),
+          'relacion',            coalesce(pg.relacion, ''),
+          'tiene_discapacidad',  coalesce(pg.tiene_discapacidad, false),
+          'esta_herido',         coalesce(pg.esta_herido, false),
+          'severidad_lesion',    coalesce(pg.severidad_lesion, ''),
+          'recibio_atencion',    coalesce(pg.recibio_atencion, false),
+          'tiene_condicion_cronica', cm.id IS NOT NULL,
+          'medica', jsonb_build_object(
+            'condiciones',        coalesce(to_jsonb(cm.condiciones),       '[]'::jsonb),
+            'requiere_medicacion', coalesce(cm.requiere_medicacion,        false),
+            'medicamentos',       coalesce(cm.medicamentos,                ''),
+            'dias_medicacion',    coalesce(cm.dias_medicacion,             ''),
+            'requiere_equipo',    coalesce(cm.requiere_equipo,             false),
+            'tipo_equipo',        coalesce(to_jsonb(cm.tipo_equipo),       '[]'::jsonb),
+            'estado_equipo',      coalesce(cm.estado_equipo,               ''),
+            'recibe_tratamiento', coalesce(cm.recibe_tratamiento,          false),
+            'lugar_tratamiento',  coalesce(cm.lugar_tratamiento,           '')
+          )
+        ) ORDER BY pg.created_at
+      ), '[]'::jsonb)
+      FROM personas_grupo pg
+      LEFT JOIN condiciones_medicas cm ON cm.persona_grupo_id = pg.id
+      WHERE pg.caso_id = c.id
+    )
   ) INTO v_caso
   FROM casos c
   WHERE upper(c.cedula) = upper(p_cedula)
@@ -492,7 +519,7 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION obtener_caso_propio(TEXT, TEXT) TO anon, authenticated;
 
--- Update whitelisted situation fields for a victim's own case.
+-- Update whitelisted situation fields and optionally replace group members.
 -- Identity fields (nombre, apellido, cédula, fecha_nacimiento) are immutable.
 CREATE OR REPLACE FUNCTION actualizar_caso(
   p_cedula       TEXT,
@@ -502,7 +529,9 @@ CREATE OR REPLACE FUNCTION actualizar_caso(
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_id UUID;
+  v_id   UUID;
+  v_elem RECORD;
+  v_pid  UUID;
 BEGIN
   SELECT id INTO v_id FROM casos
   WHERE upper(cedula) = upper(p_cedula)
@@ -512,54 +541,83 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'Caso no encontrado');
   END IF;
 
+  -- Update whitelisted situation fields on the caso row
   UPDATE casos SET
     telefono           = CASE WHEN p_updates ? 'telefono'
-                              THEN p_updates->>'telefono'
-                              ELSE telefono END,
+                              THEN p_updates->>'telefono'           ELSE telefono END,
     telefono2          = CASE WHEN p_updates ? 'telefono2'
-                              THEN p_updates->>'telefono2'
-                              ELSE telefono2 END,
+                              THEN p_updates->>'telefono2'          ELSE telefono2 END,
     donde_esta         = CASE WHEN p_updates ? 'donde_esta'
-                              THEN p_updates->>'donde_esta'
-                              ELSE donde_esta END,
+                              THEN p_updates->>'donde_esta'         ELSE donde_esta END,
     nombre_refugio     = CASE WHEN p_updates ? 'nombre_refugio'
-                              THEN p_updates->>'nombre_refugio'
-                              ELSE nombre_refugio END,
+                              THEN p_updates->>'nombre_refugio'     ELSE nombre_refugio END,
     condicion_vivienda = CASE WHEN p_updates ? 'condicion_vivienda'
-                              THEN p_updates->>'condicion_vivienda'
-                              ELSE condicion_vivienda END,
+                              THEN p_updates->>'condicion_vivienda' ELSE condicion_vivienda END,
     pct_dano           = CASE WHEN p_updates ? 'pct_dano'
-                              THEN (p_updates->>'pct_dano')::INT
-                              ELSE pct_dano END,
+                              THEN (p_updates->>'pct_dano')::INT    ELSE pct_dano END,
     dias_comida        = CASE WHEN p_updates ? 'dias_comida'
-                              THEN p_updates->>'dias_comida'
-                              ELSE dias_comida END,
+                              THEN p_updates->>'dias_comida'        ELSE dias_comida END,
     tiene_ropa         = CASE WHEN p_updates ? 'tiene_ropa'
-                              THEN (p_updates->>'tiene_ropa')::BOOLEAN
-                              ELSE tiene_ropa END,
+                              THEN (p_updates->>'tiene_ropa')::BOOLEAN        ELSE tiene_ropa END,
     tiene_agua         = CASE WHEN p_updates ? 'tiene_agua'
-                              THEN (p_updates->>'tiene_agua')::BOOLEAN
-                              ELSE tiene_agua END,
+                              THEN (p_updates->>'tiene_agua')::BOOLEAN        ELSE tiene_agua END,
     tiene_electricidad = CASE WHEN p_updates ? 'tiene_electricidad'
-                              THEN (p_updates->>'tiene_electricidad')::BOOLEAN
-                              ELSE tiene_electricidad END,
+                              THEN (p_updates->>'tiene_electricidad')::BOOLEAN ELSE tiene_electricidad END,
     necesidades        = CASE WHEN p_updates ? 'necesidades'
                               THEN ARRAY(SELECT jsonb_array_elements_text(p_updates->'necesidades'))
                               ELSE necesidades END,
     notas              = CASE WHEN p_updates ? 'notas'
-                              THEN p_updates->>'notas'
-                              ELSE notas END,
-    esta_herido        = CASE WHEN p_updates ? 'esta_herido'
-                              THEN (p_updates->>'esta_herido')::BOOLEAN
-                              ELSE esta_herido END,
-    severidad_lesion   = CASE WHEN p_updates ? 'severidad_lesion'
-                              THEN p_updates->>'severidad_lesion'
-                              ELSE severidad_lesion END,
-    recibio_atencion   = CASE WHEN p_updates ? 'recibio_atencion'
-                              THEN (p_updates->>'recibio_atencion')::BOOLEAN
-                              ELSE recibio_atencion END,
+                              THEN p_updates->>'notas'              ELSE notas END,
     updated_at         = now()
   WHERE id = v_id;
+
+  -- Replace group members when personas array is provided
+  IF p_updates ? 'personas' THEN
+    -- Delete conditions for existing members (personas_grupo cascade would handle it,
+    -- but condiciones_medicas FK is ON DELETE CASCADE so a single DELETE suffices)
+    DELETE FROM personas_grupo WHERE caso_id = v_id;
+
+    FOR v_elem IN SELECT value FROM jsonb_array_elements(p_updates->'personas')
+    LOOP
+      v_pid := gen_random_uuid();
+
+      INSERT INTO personas_grupo (
+        id, caso_id, nombre, cedula, fecha_nacimiento,
+        relacion, tiene_discapacidad, esta_herido, severidad_lesion, recibio_atencion
+      ) VALUES (
+        v_pid,
+        v_id,
+        v_elem.value->>'nombre',
+        NULLIF(v_elem.value->>'cedula', ''),
+        CASE WHEN nullif(v_elem.value->>'fecha_nacimiento', '') IS NOT NULL
+             THEN (v_elem.value->>'fecha_nacimiento')::DATE ELSE NULL END,
+        NULLIF(v_elem.value->>'relacion', ''),
+        coalesce((v_elem.value->>'tiene_discapacidad')::BOOLEAN, false),
+        coalesce((v_elem.value->>'esta_herido')::BOOLEAN, false),
+        NULLIF(v_elem.value->>'severidad_lesion', ''),
+        coalesce((v_elem.value->>'recibio_atencion')::BOOLEAN, false)
+      );
+
+      IF coalesce((v_elem.value->>'tiene_condicion_cronica')::BOOLEAN, false) THEN
+        INSERT INTO condiciones_medicas (
+          persona_grupo_id,
+          condiciones, requiere_medicacion, medicamentos, dias_medicacion,
+          requiere_equipo, tipo_equipo, estado_equipo, recibe_tratamiento, lugar_tratamiento
+        ) VALUES (
+          v_pid,
+          ARRAY(SELECT jsonb_array_elements_text(v_elem.value->'medica'->'condiciones')),
+          coalesce((v_elem.value->'medica'->>'requiere_medicacion')::BOOLEAN, false),
+          NULLIF(v_elem.value->'medica'->>'medicamentos', ''),
+          NULLIF(v_elem.value->'medica'->>'dias_medicacion', ''),
+          coalesce((v_elem.value->'medica'->>'requiere_equipo')::BOOLEAN, false),
+          ARRAY(SELECT jsonb_array_elements_text(v_elem.value->'medica'->'tipo_equipo')),
+          NULLIF(v_elem.value->'medica'->>'estado_equipo', ''),
+          coalesce((v_elem.value->'medica'->>'recibe_tratamiento')::BOOLEAN, false),
+          NULLIF(v_elem.value->'medica'->>'lugar_tratamiento', '')
+        );
+      END IF;
+    END LOOP;
+  END IF;
 
   RETURN jsonb_build_object('ok', true);
 END;

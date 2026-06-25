@@ -305,6 +305,7 @@ export const actualizarSchema = z.object({
   telefono: telefonoOptional,
   telefono2: telefonoOptional,
   situacion: situacionSchema,
+  grupo: grupoSchema,
 });
 
 export type ActualizarData = z.infer<typeof actualizarSchema>;
@@ -324,6 +325,7 @@ export const defaultActualizar: ActualizarData = {
     necesidades: [],
     notas: "",
   },
+  grupo: { personas: [] },
 };
 
 export const defaultRegistro: RegistroForm = {
