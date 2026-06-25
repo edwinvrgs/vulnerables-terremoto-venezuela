@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries } from "./queries";
-import { extractFoundPerson } from "./extract-person";
+import { extractFoundPerson, looksLikePersonName } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
 import type { FoundPersonCandidate } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
@@ -10,9 +10,19 @@ export type SearchCandidateInput = FoundPersonCandidate & {
   raw?: Record<string, unknown>;
 };
 
+export type RejectedSearchCandidate = {
+  provider: "socialcrawl";
+  query: string;
+  reason: string;
+  url: string | null;
+  title: string | null;
+  text: string | null;
+};
+
 export type SearchProviderResult = {
   candidates: SearchCandidateInput[];
   errors: string[];
+  rejected?: RejectedSearchCandidate[];
 };
 
 type SocialCrawlEnvelope = {
@@ -108,14 +118,13 @@ function extractItems(data: unknown): unknown[] {
   return [];
 }
 
-function toCandidate(source: CandidateSource): SearchCandidateInput | null {
-  if (!isHttpUrl(source.url)) return null;
-
+function toCandidate(source: CandidateSource): SearchCandidateInput | RejectedSearchCandidate {
   const fuente_url = canonicalizeSourceUrl(source.url);
   const informacion_relevante = [source.title, source.text].filter(Boolean).join(". ").slice(0, 5000) || null;
-  const nombre_completo = extractFoundPerson(informacion_relevante ?? "").nombre_completo ?? source.title?.trim();
+  const nombre_completo = extractFoundPerson(informacion_relevante ?? "").nombre_completo;
 
-  if (!nombre_completo) return null;
+  if (!nombre_completo) return reject(source, "no_name_detected");
+  if (!looksLikePersonName(nombre_completo)) return reject(source, "invalid_name_shape");
 
   return {
     nombre_completo,
@@ -131,11 +140,27 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | null {
   };
 }
 
+function reject(source: Omit<CandidateSource, "url"> & { url?: string | null }, reason: string): RejectedSearchCandidate {
+  return {
+    provider: "socialcrawl",
+    query: source.query,
+    reason,
+    url: source.url ?? null,
+    title: source.title,
+    text: source.text,
+  };
+}
+
+function isRejected(candidate: SearchCandidateInput | RejectedSearchCandidate): candidate is RejectedSearchCandidate {
+  return "reason" in candidate;
+}
+
 async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResult> {
   const apiKey = process.env.SOCIALCRAWL_API_KEY;
-  if (!apiKey) return { candidates: [], errors: ["SOCIALCRAWL_API_KEY is not configured; skipped social search"] };
+  if (!apiKey) return { candidates: [], errors: ["SOCIALCRAWL_API_KEY is not configured; skipped social search"], rejected: [] };
 
   const candidates: SearchCandidateInput[] = [];
+  const rejected: RejectedSearchCandidate[] = [];
   const errors: string[] = [];
 
   for (const query of buildFoundPersonSocialQueries(queryLimit)) {
@@ -157,26 +182,38 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
       }
 
       for (const item of extractItems(envelope.data)) {
+        const title = readPath(item, [["title"], ["post", "title"], ["author", "display_name"], ["post", "author", "display_name"]]);
+        const text = readPath(item, [["text"], ["content"], ["description"], ["caption"], ["post", "content", "text"], ["post", "text"]]);
         const sourceUrl = findFirstUrl(item);
-        if (!sourceUrl || !isSocialUrl(sourceUrl)) continue;
+
+        if (!sourceUrl) {
+          rejected.push(reject({ provider: "socialcrawl", query, title, text, platform: envelope.platform, requestId: envelope.request_id }, "no_url"));
+          continue;
+        }
+        if (!isSocialUrl(sourceUrl)) {
+          rejected.push(reject({ provider: "socialcrawl", query, url: sourceUrl, title, text, platform: envelope.platform, requestId: envelope.request_id }, "non_social_url"));
+          continue;
+        }
 
         const candidate = toCandidate({
           provider: "socialcrawl",
           query,
           url: sourceUrl,
-          title: readPath(item, [["title"], ["post", "title"], ["author", "display_name"], ["post", "author", "display_name"]]),
-          text: readPath(item, [["text"], ["content"], ["description"], ["caption"], ["post", "content", "text"], ["post", "text"]]),
+          title,
+          text,
           platform: envelope.platform,
           requestId: envelope.request_id,
         });
-        if (candidate) candidates.push(candidate);
+
+        if (isRejected(candidate)) rejected.push(candidate);
+        else candidates.push(candidate);
       }
     } catch (error) {
       errors.push(`${query}: ${error instanceof Error ? error.message : "unknown SocialCrawl error"}`);
     }
   }
 
-  return { candidates, errors };
+  return { candidates, errors, rejected };
 }
 
 export async function searchFoundPersonCandidates(queryLimit = 8): Promise<SearchProviderResult> {
@@ -190,5 +227,9 @@ export async function searchFoundPersonCandidates(queryLimit = 8): Promise<Searc
     byHash.set(candidate.hash_fuente, candidate);
   }
 
-  return { candidates: [...byHash.values()], errors: [...social.errors, ...githubOcr.errors] };
+  return {
+    candidates: [...byHash.values()],
+    errors: [...social.errors, ...githubOcr.errors],
+    rejected: social.rejected ?? [],
+  };
 }

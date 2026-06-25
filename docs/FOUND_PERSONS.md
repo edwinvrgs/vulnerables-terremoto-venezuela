@@ -49,3 +49,26 @@ SUPABASE_SERVICE_ROLE_KEY=
 /encontrados                  # público
 POST /api/found-persons/search # ingesta server-side protegida
 ```
+
+### Auditoría de ingesta del bot
+
+Para futuras corridas hacia el bot de Telegram, usar el script permanente:
+
+```bash
+npm run ingest:found-people:bot -- --query-limit 4
+```
+
+Por defecto corre en modo dry-run y guarda un JSON en `artifacts/found-people-ingest/` con:
+
+- candidatos aceptados
+- candidatos descartados antes de publicar
+- resultados sociales rechazados por el provider/parser y su razón
+- errores de providers
+
+Para subir al bot después de revisar el archivo:
+
+```bash
+FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot -- --query-limit 4 --post-to-bot
+```
+
+Los resultados sociales no se publican si no tienen un nombre extraído por patrón claro. En particular, el parser no debe usar el título/caption completo como fallback de `nombre_completo`, porque eso produce falsos positivos como “con vida” o “entre los escombros”.

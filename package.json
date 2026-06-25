@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:found-persons:mock": "npx -y tsx scripts/test-found-persons-mock.ts"
+    "test:found-persons:mock": "npx -y tsx scripts/test-found-persons-mock.ts",
+    "ingest:found-people:bot": "npx -y tsx scripts/ingest-found-people-to-bot.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
