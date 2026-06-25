@@ -65,9 +65,7 @@ Notas:
 
 ## Endpoints
 
-- `POST /api/found-persons/search` — busca y guarda candidatos desde proveedores configurados.
-- `GET /api/found-persons/candidates` — lista candidatos pendientes para usuarios autenticados/coordinadores.
-- `POST /api/found-persons/candidates` — carga manual de una fuente pública.
+- `POST /api/found-persons/search` — busca y guarda candidatos desde proveedores configurados. Es server-side, usa `SUPABASE_SERVICE_ROLE_KEY` y requiere `FOUND_PERSONS_CRON_SECRET` en producción.
 
 ## Página pública
 

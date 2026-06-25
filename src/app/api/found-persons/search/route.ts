@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { upsertFoundPersonCandidates } from "@/lib/found-persons/ingest";
 import { searchFoundPersonCandidates } from "@/lib/found-persons/search-provider";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -63,10 +64,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ inserted: 0, candidates: [], errors: searchResult.errors });
   }
 
-  const { data, error } = await supabase
-    .from("candidatos_persona_encontrada")
-    .upsert(searchResult.candidates, { onConflict: "hash_fuente", ignoreDuplicates: true })
-    .select("id,url,score_confianza,nombre_detectado");
+  const { data, error } = await upsertFoundPersonCandidates(supabase, searchResult.candidates);
 
   if (error) {
     return NextResponse.json({ error: error.message, providerErrors: searchResult.errors }, { status: 500 });

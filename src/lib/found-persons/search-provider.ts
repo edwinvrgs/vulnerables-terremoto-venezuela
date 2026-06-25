@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries, buildFoundPersonWebQueries } from "./queries";
 import { extractFoundPerson } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
+import type { FoundPersonPlatform } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
 
 export type SearchCandidateInput = {
-  plataforma: string;
+  plataforma: FoundPersonPlatform;
   url: string;
   titulo: string | null;
   texto: string | null;
@@ -53,7 +54,7 @@ type CandidateSource = {
 const SOCIALCRAWL_BASE_URL = "https://www.socialcrawl.dev/v1";
 const SOCIAL_SOURCE_HOSTS = ["x.com", "twitter.com", "instagram.com", "facebook.com", "tiktok.com"];
 
-function platformFromUrl(url: string) {
+function platformFromUrl(url: string): FoundPersonPlatform {
   const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
   if (host === "x.com" || host === "twitter.com") return "x";
   if (host.endsWith("instagram.com")) return "instagram";
@@ -140,9 +141,7 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | null {
   const text = [source.title, source.text].filter(Boolean).join(". ");
   const extracted = extractFoundPerson(text);
 
-  const platform = source.platform && source.platform !== "search"
-    ? source.platform
-    : platformFromUrl(canonicalUrl);
+  const platform = platformFromUrl(canonicalUrl);
 
   return {
     plataforma: platform,
@@ -154,7 +153,7 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | null {
     raw: {
       provider: source.provider,
       query: source.query,
-      platform,
+      platform: source.platform ?? platform,
       request_id: source.requestId ?? null,
     },
   };

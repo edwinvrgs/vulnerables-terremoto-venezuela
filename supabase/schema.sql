@@ -469,50 +469,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   HAVING count(*) > 0;
 $$;
 
--- Public, reviewed found-person list for /encontrados. SECURITY DEFINER bypasses
--- RLS but returns ONLY coordinator-confirmed rows and a minimal public column set.
-CREATE OR REPLACE FUNCTION personas_encontradas_publicas()
-RETURNS TABLE (
-  nombre_completo    TEXT,
-  edad_aproximada    INT,
-  estado             TEXT,
-  municipio          TEXT,
-  ubicacion_texto    TEXT,
-  estado_hallazgo    TEXT,
-  confianza          TEXT,
-  fuente_url         TEXT,
-  fuente_plataforma  TEXT,
-  actualizado        TIMESTAMPTZ
-)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT
-    p.nombre_completo,
-    p.edad_aproximada,
-    p.estado,
-    p.municipio,
-    p.ubicacion_texto,
-    p.estado_hallazgo,
-    p.confianza,
-    f.url AS fuente_url,
-    f.plataforma AS fuente_plataforma,
-    p.updated_at AS actualizado
-  FROM personas_encontradas p
-  LEFT JOIN LATERAL (
-    SELECT url, plataforma
-    FROM fuentes_persona_encontrada
-    WHERE persona_id = p.id
-    ORDER BY created_at DESC
-    LIMIT 1
-  ) f ON TRUE
-  WHERE p.estado_verificacion = 'confirmada'
-  ORDER BY p.updated_at DESC
-  LIMIT 500;
-$$;
-
 -- Expose ONLY aggregate/minimized public functions to anonymous visitors.
 GRANT EXECUTE ON FUNCTION estadisticas_publicas() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION mapa_agregado()         TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION personas_encontradas_publicas() TO anon, authenticated;
 
 -- Lightweight dedup check for the registration form. Returns TRUE if a caso
 -- already exists for this cédula. SECURITY DEFINER since anon can't read casos.
@@ -761,34 +720,6 @@ GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO authenticated;
 -- creates candidates; coordinators must verify before a person is treated as
 -- confirmed. Keep this dashboard private because it can contain PII.
 
-CREATE TABLE IF NOT EXISTS coordinadores (
-  user_id     UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  rol         TEXT NOT NULL DEFAULT 'coordinador' CHECK (rol IN ('coordinador','admin')),
-  activo      BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-ALTER TABLE coordinadores ENABLE ROW LEVEL SECURITY;
-
-CREATE OR REPLACE FUNCTION is_coordinator(user_id UUID)
-RETURNS BOOLEAN
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT COALESCE(
-    EXISTS (
-      SELECT 1
-      FROM coordinadores c
-      WHERE c.user_id = is_coordinator.user_id
-        AND c.activo = TRUE
-    ),
-    FALSE
-  );
-$$;
-
-DROP POLICY IF EXISTS coord_select_self ON coordinadores;
-CREATE POLICY coord_select_self ON coordinadores
-  FOR SELECT TO authenticated
-  USING (user_id = auth.uid() OR is_coordinator(auth.uid()));
-
 CREATE TABLE IF NOT EXISTS personas_encontradas (
   id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nombre                TEXT,
@@ -886,47 +817,54 @@ ALTER TABLE personas_encontradas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fuentes_persona_encontrada ENABLE ROW LEVEL SECURITY;
 ALTER TABLE candidatos_persona_encontrada ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "authenticated read personas encontradas" ON personas_encontradas;
-DROP POLICY IF EXISTS "authenticated write personas encontradas" ON personas_encontradas;
-DROP POLICY IF EXISTS pe_select_coordinador ON personas_encontradas;
-DROP POLICY IF EXISTS pe_insert_coordinador ON personas_encontradas;
-DROP POLICY IF EXISTS pe_update_coordinador ON personas_encontradas;
-CREATE POLICY pe_select_coordinador ON personas_encontradas
-  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
-CREATE POLICY pe_insert_coordinador ON personas_encontradas
-  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
-CREATE POLICY pe_update_coordinador ON personas_encontradas
-  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
+-- No direct anon/authenticated policies are created for these PII-bearing tables.
+-- Server-side ingestion uses the Supabase service role, and public reads go only
+-- through personas_encontradas_publicas(), which returns a minimized confirmed set.
+REVOKE ALL ON personas_encontradas FROM anon, authenticated;
+REVOKE ALL ON fuentes_persona_encontrada FROM anon, authenticated;
+REVOKE ALL ON candidatos_persona_encontrada FROM anon, authenticated;
 
-DROP POLICY IF EXISTS "authenticated read fuentes persona encontrada" ON fuentes_persona_encontrada;
-DROP POLICY IF EXISTS "authenticated write fuentes persona encontrada" ON fuentes_persona_encontrada;
-DROP POLICY IF EXISTS fpe_select_coordinador ON fuentes_persona_encontrada;
-DROP POLICY IF EXISTS fpe_insert_coordinador ON fuentes_persona_encontrada;
-DROP POLICY IF EXISTS fpe_update_coordinador ON fuentes_persona_encontrada;
-CREATE POLICY fpe_select_coordinador ON fuentes_persona_encontrada
-  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
-CREATE POLICY fpe_insert_coordinador ON fuentes_persona_encontrada
-  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
-CREATE POLICY fpe_update_coordinador ON fuentes_persona_encontrada
-  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
+-- Public, reviewed found-person list for /encontrados. SECURITY DEFINER bypasses
+-- RLS but returns ONLY coordinator-confirmed rows and a minimal public column set.
+CREATE OR REPLACE FUNCTION personas_encontradas_publicas()
+RETURNS TABLE (
+  nombre_completo    TEXT,
+  edad_aproximada    INT,
+  estado             TEXT,
+  municipio          TEXT,
+  ubicacion_texto    TEXT,
+  estado_hallazgo    TEXT,
+  confianza          TEXT,
+  fuente_url         TEXT,
+  fuente_plataforma  TEXT,
+  actualizado        TIMESTAMPTZ
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT
+    p.nombre_completo,
+    p.edad_aproximada,
+    p.estado,
+    p.municipio,
+    p.ubicacion_texto,
+    p.estado_hallazgo,
+    p.confianza,
+    f.url AS fuente_url,
+    f.plataforma AS fuente_plataforma,
+    p.updated_at AS actualizado
+  FROM personas_encontradas p
+  LEFT JOIN LATERAL (
+    SELECT url, plataforma
+    FROM fuentes_persona_encontrada
+    WHERE persona_id = p.id
+    ORDER BY created_at DESC
+    LIMIT 1
+  ) f ON TRUE
+  WHERE p.estado_verificacion = 'confirmada'
+  ORDER BY p.updated_at DESC
+  LIMIT 500;
+$$;
 
-DROP POLICY IF EXISTS "authenticated read candidatos persona encontrada" ON candidatos_persona_encontrada;
-DROP POLICY IF EXISTS "authenticated write candidatos persona encontrada" ON candidatos_persona_encontrada;
-DROP POLICY IF EXISTS cpe_select_coordinador ON candidatos_persona_encontrada;
-DROP POLICY IF EXISTS cpe_insert_coordinador ON candidatos_persona_encontrada;
-DROP POLICY IF EXISTS cpe_update_coordinador ON candidatos_persona_encontrada;
-CREATE POLICY cpe_select_coordinador ON candidatos_persona_encontrada
-  FOR SELECT TO authenticated USING (is_coordinator(auth.uid()));
-CREATE POLICY cpe_insert_coordinador ON candidatos_persona_encontrada
-  FOR INSERT TO authenticated WITH CHECK (is_coordinator(auth.uid()));
-CREATE POLICY cpe_update_coordinador ON candidatos_persona_encontrada
-  FOR UPDATE TO authenticated USING (is_coordinator(auth.uid())) WITH CHECK (is_coordinator(auth.uid()));
-
-GRANT SELECT ON coordinadores TO authenticated;
-GRANT EXECUTE ON FUNCTION is_coordinator(UUID) TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON personas_encontradas TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON fuentes_persona_encontrada TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON candidatos_persona_encontrada TO authenticated;
+GRANT EXECUTE ON FUNCTION personas_encontradas_publicas() TO anon, authenticated;
 -- ============================================================================
 -- End of setup.
 -- ============================================================================

@@ -17,7 +17,7 @@ type CandidateQueryBuilder = {
     rows: SearchCandidateInput[],
     options: { onConflict: string; ignoreDuplicates: boolean },
   ) => {
-    select: (columns: string) => Promise<QueryResult<CandidateInsertResult[]>>;
+    select: (columns: string) => PromiseLike<QueryResult<CandidateInsertResult[]>>;
   };
 };
 
