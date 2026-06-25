@@ -18,43 +18,23 @@ const FALLBACK_MARKDOWN_PATHS = [
   "20260625/LaGuaira/PersonasRescatadas.md",
 ];
 
-type GitTreeResponse = {
-  tree?: Array<{ path?: string; type?: string }>;
-};
-
-type MarkdownRow = {
-  lineNumber: number;
-  cells: Record<string, string>;
-  title: string;
-};
+type GitTreeResponse = { tree?: Array<{ path?: string; type?: string }> };
+type MarkdownRow = { lineNumber: number; cells: Record<string, string>; title: string };
 
 function cleanCell(value: string) {
-  return value
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\*\*/g, "")
-    .replace(/`/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return value.replace(/<[^>]+>/g, " ").replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim();
 }
 
 function normalizeHeader(value: string) {
-  return cleanCell(value)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  return cleanCell(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 function splitMarkdownRow(line: string) {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map(cleanCell);
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cleanCell);
 }
 
 function isSeparatorRow(cells: string[]) {
-  return cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()));
+  return cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
 function parseMarkdownTables(markdown: string) {
@@ -63,21 +43,21 @@ function parseMarkdownTables(markdown: string) {
   let currentTitle = "Lista OCR";
 
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const heading = line.match(/^#{1,3}\s+(.+)$/)?.[1];
+    const heading = lines[i].match(/^#{1,3}\s+(.+)$/)?.[1];
     if (heading) currentTitle = cleanCell(heading);
+    if (!lines[i].trim().startsWith("|") || !lines[i + 1]?.trim().startsWith("|")) continue;
 
-    if (!line.trim().startsWith("|") || !lines[i + 1]?.trim().startsWith("|")) continue;
-
-    const headers = splitMarkdownRow(line).map(normalizeHeader);
-    const separator = splitMarkdownRow(lines[i + 1]);
-    if (!isSeparatorRow(separator)) continue;
+    const headers = splitMarkdownRow(lines[i]).map(normalizeHeader);
+    if (!isSeparatorRow(splitMarkdownRow(lines[i + 1]))) continue;
 
     i += 2;
     while (i < lines.length && lines[i].trim().startsWith("|")) {
       const values = splitMarkdownRow(lines[i]);
-      const cells = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
-      rows.push({ lineNumber: i + 1, cells, title: currentTitle });
+      rows.push({
+        lineNumber: i + 1,
+        title: currentTitle,
+        cells: Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])),
+      });
       i += 1;
     }
     i -= 1;
@@ -93,59 +73,22 @@ function firstMatching(cells: Record<string, string>, patterns: RegExp[]) {
   return null;
 }
 
-function hasUncertainMarker(value: string | null) {
-  return Boolean(value && /(\(\?\)|ilegible|inciert|probable)/i.test(value));
-}
-
-function inferLocation(path: string, cells: Record<string, string>) {
-  const rowLocation = firstMatching(cells, [/zona/, /municipio/, /direccion/, /procedencia/]);
-  if (rowLocation) return rowLocation;
-  if (path.includes("Domingo_Luciani")) return "Hospital Dr. Domingo Luciani (Llanito)";
-  if (path.includes("Perez_Carreño")) return "Hospital Miguel Pérez Carreño";
-  if (path.includes("LaGuaira")) return "Periférico de Catia / La Guaira";
-  return null;
-}
-
-function inferAge(cells: Record<string, string>) {
-  const value = firstMatching(cells, [/edad/, /cedula/]);
-  const match = value?.match(/\b(\d{1,3})\s*(?:años?|meses?)?\b/i);
-  if (!match) return null;
-  const age = Number(match[1]);
-  return Number.isFinite(age) && age >= 0 && age <= 120 ? age : null;
-}
-
 function rowToCandidate(path: string, row: MarkdownRow): SearchCandidateInput | null {
   const name = firstMatching(row.cells, [/nombre/, /apellidos/]);
   if (!name || /^\*?\(?en blanco\)?\*?$/i.test(name)) return null;
 
-  const location = inferLocation(path, row.cells);
-  const age = inferAge(row.cells);
-  const note = firstMatching(row.cells, [/nota/, /obs/, /estado/, /naturaleza/]);
-  const uncertain = hasUncertainMarker(name) || hasUncertainMarker(location) || hasUncertainMarker(note);
-  const sourceUrl = `${GITHUB_BLOB_BASE}/${path}#L${row.lineNumber}`;
-  const text = [
-    `${name} aparece en ${row.title}`,
-    location ? `Ubicación/procedencia: ${location}` : null,
-    age !== null ? `Edad aproximada: ${age}` : null,
-    note ? `Nota OCR: ${note}` : null,
-  ].filter(Boolean).join(". ");
+  const fuente_url = `${GITHUB_BLOB_BASE}/${path}#L${row.lineNumber}`;
+  const informacion_relevante = Object.entries(row.cells)
+    .filter(([, value]) => value && value !== "—")
+    .map(([key, value]) => `${key}: ${value}`)
+    .join(" · ");
 
   return {
-    plataforma: "github_ocr",
-    url: sourceUrl,
-    titulo: row.title.slice(0, 300),
-    texto: text.slice(0, 5000),
-    nombre_detectado: name.replace(/\s*\(\?\)\s*/g, "").trim(),
-    ubicacion_detectada: location,
-    score_confianza: uncertain ? 70 : 90,
+    nombre_completo: name.replace(/\s*\(\?\)\s*/g, "").trim(),
+    informacion_relevante: `${row.title}${informacion_relevante ? ` · ${informacion_relevante}` : ""}`.slice(0, 5000),
+    fuente_url,
     hash_fuente: createHash("sha256").update(`github-ocr:${OCR_REF}:${path}:${row.lineNumber}:${name}`).digest("hex"),
-    raw: {
-      provider: "github_ocr",
-      repo: OCR_REPO,
-      ref: OCR_REF,
-      path,
-      line: row.lineNumber,
-    },
+    raw: { provider: "github_ocr", repo: OCR_REPO, ref: OCR_REF, path, line: row.lineNumber },
   };
 }
 
@@ -170,9 +113,8 @@ async function listMarkdownPaths() {
 export async function searchGithubOcrCandidates(): Promise<{ candidates: SearchCandidateInput[]; errors: string[] }> {
   const candidates: SearchCandidateInput[] = [];
   const errors: string[] = [];
-  const paths = await listMarkdownPaths();
 
-  for (const path of paths) {
+  for (const path of await listMarkdownPaths()) {
     try {
       const response = await fetch(`${GITHUB_RAW_BASE}/${path}`, {
         headers: { Accept: "text/plain" },
@@ -182,8 +124,7 @@ export async function searchGithubOcrCandidates(): Promise<{ candidates: SearchC
         errors.push(`${path}: GitHub raw failed with ${response.status}`);
         continue;
       }
-      const markdown = await response.text();
-      for (const row of parseMarkdownTables(markdown)) {
+      for (const row of parseMarkdownTables(await response.text())) {
         const candidate = rowToCandidate(path, row);
         if (candidate) candidates.push(candidate);
       }

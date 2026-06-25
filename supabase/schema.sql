@@ -714,157 +714,58 @@ GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO authenticated;
 
 
 -- ----------------------------------------------------------------------------
--- 9. PERSONAS ENCONTRADAS / LOCALIZADAS (coordinator-reviewed)
+-- 9. PERSONAS ENCONTRADAS / LOCALIZADAS
 -- ----------------------------------------------------------------------------
--- Public-source intelligence for found/localized people. Automated ingestion only
--- creates candidates; coordinators must verify before a person is treated as
--- confirmed. Keep this dashboard private because it can contain PII.
+-- Minimal searchable records from public social/web/OCR sources.
 
 CREATE TABLE IF NOT EXISTS personas_encontradas (
-  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  nombre                TEXT,
-  apellido              TEXT,
-  nombre_completo       TEXT NOT NULL,
-  edad_aproximada       INT CHECK (edad_aproximada IS NULL OR edad_aproximada BETWEEN 0 AND 120),
-  estado                TEXT,
-  municipio             TEXT,
-  ubicacion_texto       TEXT,
-  estado_hallazgo       TEXT NOT NULL DEFAULT 'por_verificar'
-                          CHECK (estado_hallazgo IN ('por_verificar','encontrada','con_vida','en_refugio','hospitalizada','fallecida_confirmada')),
-  confianza             TEXT NOT NULL DEFAULT 'baja'
-                          CHECK (confianza IN ('baja','media','alta')),
-  estado_verificacion   TEXT NOT NULL DEFAULT 'pendiente'
-                          CHECK (estado_verificacion IN ('pendiente','confirmada','descartada','duplicada')),
-  notas_internas        TEXT,
-  reviewed_by           UUID REFERENCES auth.users(id) ON DELETE SET NULL,
-  reviewed_at           TIMESTAMPTZ,
-  review_decision_reason TEXT,
-  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nombre_completo         TEXT NOT NULL,
+  informacion_relevante   TEXT,
+  fuente_url              TEXT NOT NULL CHECK (fuente_url ~* '^https?://'),
+  hash_fuente             TEXT UNIQUE NOT NULL,
+  raw                     JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS fuentes_persona_encontrada (
-  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  persona_id            UUID NOT NULL REFERENCES personas_encontradas(id) ON DELETE CASCADE,
-  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','github_ocr','manual')),
-  url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
-  autor                 TEXT,
-  texto                 TEXT,
-  publicado_en          TIMESTAMPTZ,
-  detectado_en          TIMESTAMPTZ NOT NULL DEFAULT now(),
-  hash_fuente           TEXT UNIQUE,
-  created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS informacion_relevante TEXT;
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS fuente_url TEXT;
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS hash_fuente TEXT;
+ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS raw JSONB NOT NULL DEFAULT '{}'::jsonb;
 
-CREATE TABLE IF NOT EXISTS candidatos_persona_encontrada (
-  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  plataforma            TEXT NOT NULL CHECK (plataforma IN ('google','x','instagram','facebook','tiktok','web','github_ocr','manual')),
-  url                   TEXT NOT NULL CHECK (url ~* '^https?://'),
-  titulo                TEXT,
-  texto                 TEXT,
-  nombre_detectado      TEXT,
-  ubicacion_detectada   TEXT,
-  score_confianza       INT NOT NULL DEFAULT 0 CHECK (score_confianza BETWEEN 0 AND 100),
-  estado_revision       TEXT NOT NULL DEFAULT 'pendiente'
-                          CHECK (estado_revision IN ('pendiente','confirmada','descartada','duplicada')),
-  hash_fuente           TEXT UNIQUE,
-  raw                   JSONB NOT NULL DEFAULT '{}'::jsonb,
-  reviewed_by           UUID REFERENCES auth.users(id) ON DELETE SET NULL,
-  reviewed_at           TIMESTAMPTZ,
-  review_decision_reason TEXT,
-  expires_at            TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days'),
-  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL;
-ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
-ALTER TABLE personas_encontradas ADD COLUMN IF NOT EXISTS review_decision_reason TEXT;
-ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL;
-ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
-ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS review_decision_reason TEXT;
-ALTER TABLE candidatos_persona_encontrada ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days');
-
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fuentes_persona_encontrada_url_http') THEN
-    ALTER TABLE fuentes_persona_encontrada ADD CONSTRAINT fuentes_persona_encontrada_url_http CHECK (url ~* '^https?://') NOT VALID;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'candidatos_persona_encontrada_url_http') THEN
-    ALTER TABLE candidatos_persona_encontrada ADD CONSTRAINT candidatos_persona_encontrada_url_http CHECK (url ~* '^https?://') NOT VALID;
-  END IF;
-END $$;
-
-CREATE INDEX IF NOT EXISTS idx_pe_nombre              ON personas_encontradas (nombre_completo);
-CREATE INDEX IF NOT EXISTS idx_pe_estado_verificacion ON personas_encontradas (estado_verificacion);
-CREATE INDEX IF NOT EXISTS idx_pe_ubicacion           ON personas_encontradas (estado, municipio);
-CREATE INDEX IF NOT EXISTS idx_fpe_persona            ON fuentes_persona_encontrada (persona_id);
-CREATE INDEX IF NOT EXISTS idx_cpe_revision_score     ON candidatos_persona_encontrada (estado_revision, score_confianza DESC);
-CREATE INDEX IF NOT EXISTS idx_cpe_created_at         ON candidatos_persona_encontrada (created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_cpe_expires_at         ON candidatos_persona_encontrada (expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pe_hash_fuente ON personas_encontradas (hash_fuente);
+CREATE INDEX IF NOT EXISTS idx_pe_created_at ON personas_encontradas (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pe_nombre ON personas_encontradas (nombre_completo);
 
 DROP TRIGGER IF EXISTS trg_personas_encontradas_updated_at ON personas_encontradas;
 CREATE TRIGGER trg_personas_encontradas_updated_at
 BEFORE UPDATE ON personas_encontradas
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
-DROP TRIGGER IF EXISTS trg_candidatos_persona_encontrada_updated_at ON candidatos_persona_encontrada;
-CREATE TRIGGER trg_candidatos_persona_encontrada_updated_at
-BEFORE UPDATE ON candidatos_persona_encontrada
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
 ALTER TABLE personas_encontradas ENABLE ROW LEVEL SECURITY;
-ALTER TABLE fuentes_persona_encontrada ENABLE ROW LEVEL SECURITY;
-ALTER TABLE candidatos_persona_encontrada ENABLE ROW LEVEL SECURITY;
-
--- No direct anon/authenticated policies are created for these PII-bearing tables.
--- Server-side ingestion uses the Supabase service role, and public reads go only
--- through personas_encontradas_publicas(), which returns a minimized confirmed set.
 REVOKE ALL ON personas_encontradas FROM anon, authenticated;
-REVOKE ALL ON fuentes_persona_encontrada FROM anon, authenticated;
-REVOKE ALL ON candidatos_persona_encontrada FROM anon, authenticated;
 
--- Public, reviewed found-person list for /encontrados. SECURITY DEFINER bypasses
--- RLS but returns ONLY coordinator-confirmed rows and a minimal public column set.
+-- Public found-person list for /encontrados. SECURITY DEFINER bypasses RLS but
+-- returns only the minimal searchable fields requested by the product.
 CREATE OR REPLACE FUNCTION personas_encontradas_publicas()
 RETURNS TABLE (
-  nombre_completo    TEXT,
-  edad_aproximada    INT,
-  estado             TEXT,
-  municipio          TEXT,
-  ubicacion_texto    TEXT,
-  estado_hallazgo    TEXT,
-  confianza          TEXT,
-  fuente_url         TEXT,
-  fuente_plataforma  TEXT,
-  actualizado        TIMESTAMPTZ
+  nombre_completo        TEXT,
+  informacion_relevante  TEXT,
+  fuente_url             TEXT
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT
     p.nombre_completo,
-    p.edad_aproximada,
-    p.estado,
-    p.municipio,
-    p.ubicacion_texto,
-    p.estado_hallazgo,
-    p.confianza,
-    f.url AS fuente_url,
-    f.plataforma AS fuente_plataforma,
-    p.updated_at AS actualizado
+    p.informacion_relevante,
+    p.fuente_url
   FROM personas_encontradas p
-  LEFT JOIN LATERAL (
-    SELECT url, plataforma
-    FROM fuentes_persona_encontrada
-    WHERE persona_id = p.id
-    ORDER BY created_at DESC
-    LIMIT 1
-  ) f ON TRUE
-  WHERE p.estado_verificacion = 'confirmada'
   ORDER BY p.updated_at DESC
-  LIMIT 500;
+  LIMIT 1000;
 $$;
 
 GRANT EXECUTE ON FUNCTION personas_encontradas_publicas() TO anon, authenticated;
+
 -- ============================================================================
 -- End of setup.
 -- ============================================================================

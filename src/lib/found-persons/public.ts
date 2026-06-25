@@ -1,17 +1,5 @@
 import { createPublicClient } from "@/lib/supabase/public";
-
-export type PublicFoundPerson = {
-  nombre_completo: string;
-  edad_aproximada: number | null;
-  estado: string | null;
-  municipio: string | null;
-  ubicacion_texto: string | null;
-  estado_hallazgo: string;
-  confianza: string;
-  fuente_url: string | null;
-  fuente_plataforma: string | null;
-  actualizado: string;
-};
+import type { PublicFoundPerson } from "./types";
 
 export async function getPersonasEncontradasPublicas(): Promise<PublicFoundPerson[]> {
   try {

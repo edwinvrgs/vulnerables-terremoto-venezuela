@@ -2,19 +2,12 @@ import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries, buildFoundPersonWebQueries } from "./queries";
 import { extractFoundPerson } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
-import type { FoundPersonPlatform } from "./types";
+import type { FoundPersonCandidate } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
 
-export type SearchCandidateInput = {
-  plataforma: FoundPersonPlatform;
-  url: string;
-  titulo: string | null;
-  texto: string | null;
-  nombre_detectado: string | null;
-  ubicacion_detectada: string | null;
-  score_confianza: number;
+export type SearchCandidateInput = FoundPersonCandidate & {
   hash_fuente: string;
-  raw: Record<string, unknown>;
+  raw?: Record<string, unknown>;
 };
 
 export type SearchProviderResult = {
@@ -25,24 +18,17 @@ export type SearchProviderResult = {
 type SocialCrawlEnvelope = {
   success?: boolean;
   platform?: string;
-  endpoint?: string;
   request_id?: string;
   data?: unknown;
-  error?: { message?: string; type?: string; status?: number };
-};
-
-type BraveResult = {
-  title?: string;
-  url?: string;
-  description?: string;
+  error?: { message?: string };
 };
 
 type BraveResponse = {
-  web?: { results?: BraveResult[] };
+  web?: { results?: Array<{ title?: string; url?: string; description?: string }> };
 };
 
 type CandidateSource = {
-  provider: "socialcrawl" | "brave" | "github_ocr";
+  provider: "socialcrawl" | "brave";
   query: string;
   url: string;
   title: string | null;
@@ -54,20 +40,6 @@ type CandidateSource = {
 const SOCIALCRAWL_BASE_URL = "https://www.socialcrawl.dev/v1";
 const SOCIAL_SOURCE_HOSTS = ["x.com", "twitter.com", "instagram.com", "facebook.com", "tiktok.com"];
 
-function platformFromUrl(url: string): FoundPersonPlatform {
-  const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
-  if (host === "x.com" || host === "twitter.com") return "x";
-  if (host.endsWith("instagram.com")) return "instagram";
-  if (host.endsWith("facebook.com")) return "facebook";
-  if (host.endsWith("tiktok.com")) return "tiktok";
-  return "web";
-}
-
-function isSocialUrl(url: string) {
-  const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
-  return SOCIAL_SOURCE_HOSTS.some((sourceHost) => host === sourceHost || host.endsWith(`.${sourceHost}`));
-}
-
 export function canonicalizeSourceUrl(value: string) {
   const url = new URL(value);
   url.hash = "";
@@ -75,8 +47,13 @@ export function canonicalizeSourceUrl(value: string) {
   return url.toString();
 }
 
-export function hashSource(url: string) {
-  return createHash("sha256").update(canonicalizeSourceUrl(url)).digest("hex");
+export function hashSource(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function isSocialUrl(url: string) {
+  const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  return SOCIAL_SOURCE_HOSTS.some((sourceHost) => host === sourceHost || host.endsWith(`.${sourceHost}`));
 }
 
 function toStringValue(value: unknown) {
@@ -137,23 +114,22 @@ function extractItems(data: unknown): unknown[] {
 
 function toCandidate(source: CandidateSource): SearchCandidateInput | null {
   if (!isHttpUrl(source.url)) return null;
-  const canonicalUrl = canonicalizeSourceUrl(source.url);
-  const text = [source.title, source.text].filter(Boolean).join(". ");
-  const extracted = extractFoundPerson(text);
 
-  const platform = platformFromUrl(canonicalUrl);
+  const fuente_url = canonicalizeSourceUrl(source.url);
+  const informacion_relevante = [source.title, source.text].filter(Boolean).join(". ").slice(0, 5000) || null;
+  const nombre_completo = extractFoundPerson(informacion_relevante ?? "").nombre_completo ?? source.title?.trim();
+
+  if (!nombre_completo) return null;
 
   return {
-    plataforma: platform,
-    url: canonicalUrl,
-    titulo: source.title?.slice(0, 300) ?? null,
-    texto: source.text?.slice(0, 5000) ?? null,
-    ...extracted,
-    hash_fuente: hashSource(canonicalUrl),
+    nombre_completo,
+    informacion_relevante,
+    fuente_url,
+    hash_fuente: hashSource(`${fuente_url}:${nombre_completo}`),
     raw: {
       provider: source.provider,
       query: source.query,
-      platform: source.platform ?? platform,
+      platform: source.platform ?? null,
       request_id: source.requestId ?? null,
     },
   };
@@ -174,10 +150,7 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
       url.searchParams.set("sources", "twitter,instagram,facebook,tiktok");
 
       const response = await fetch(url, {
-        headers: {
-          Accept: "application/json",
-          "x-api-key": apiKey,
-        },
+        headers: { Accept: "application/json", "x-api-key": apiKey },
         next: { revalidate: 0 },
       });
       const envelope = (await response.json().catch(() => ({}))) as SocialCrawlEnvelope;
@@ -191,27 +164,12 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
         const sourceUrl = findFirstUrl(item);
         if (!sourceUrl || !isSocialUrl(sourceUrl)) continue;
 
-        const title = readPath(item, [
-          ["title"],
-          ["post", "title"],
-          ["author", "display_name"],
-          ["post", "author", "display_name"],
-        ]);
-        const text = readPath(item, [
-          ["text"],
-          ["content"],
-          ["description"],
-          ["caption"],
-          ["post", "content", "text"],
-          ["post", "text"],
-        ]);
-
         const candidate = toCandidate({
           provider: "socialcrawl",
           query,
           url: sourceUrl,
-          title,
-          text,
+          title: readPath(item, [["title"], ["post", "title"], ["author", "display_name"], ["post", "author", "display_name"]]),
+          text: readPath(item, [["text"], ["content"], ["description"], ["caption"], ["post", "content", "text"], ["post", "text"]]),
           platform: envelope.platform,
           requestId: envelope.request_id,
         });
@@ -241,10 +199,7 @@ async function searchBraveWeb(queryLimit: number): Promise<SearchProviderResult>
       url.searchParams.set("count", "10");
 
       const response = await fetch(url, {
-        headers: {
-          Accept: "application/json",
-          "X-Subscription-Token": apiKey,
-        },
+        headers: { Accept: "application/json", "X-Subscription-Token": apiKey },
         next: { revalidate: 0 },
       });
 
@@ -256,7 +211,6 @@ async function searchBraveWeb(queryLimit: number): Promise<SearchProviderResult>
       const data = (await response.json()) as BraveResponse;
       for (const result of data.web?.results ?? []) {
         if (!result.url || !isHttpUrl(result.url) || isSocialUrl(result.url)) continue;
-
         const candidate = toCandidate({
           provider: "brave",
           query,
@@ -281,16 +235,10 @@ export async function searchFoundPersonCandidates(queryLimit = 8): Promise<Searc
     searchGithubOcrCandidates(),
   ]);
 
-  const byUrl = new Map<string, SearchCandidateInput>();
+  const byHash = new Map<string, SearchCandidateInput>();
   for (const candidate of [...social.candidates, ...web.candidates, ...githubOcr.candidates]) {
-    const existing = byUrl.get(candidate.url);
-    if (!existing || candidate.score_confianza > existing.score_confianza) {
-      byUrl.set(candidate.url, candidate);
-    }
+    byHash.set(candidate.hash_fuente, candidate);
   }
 
-  return {
-    candidates: [...byUrl.values()].sort((a, b) => b.score_confianza - a.score_confianza),
-    errors: [...social.errors, ...web.errors, ...githubOcr.errors],
-  };
+  return { candidates: [...byHash.values()], errors: [...social.errors, ...web.errors, ...githubOcr.errors] };
 }

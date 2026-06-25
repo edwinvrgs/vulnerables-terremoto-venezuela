@@ -7,22 +7,19 @@ type QueryResult<T> = {
 
 type CandidateInsertResult = {
   id: string;
-  url: string;
-  score_confianza: number;
-  nombre_detectado: string | null;
-};
-
-type CandidateQueryBuilder = {
-  upsert: (
-    rows: SearchCandidateInput[],
-    options: { onConflict: string; ignoreDuplicates: boolean },
-  ) => {
-    select: (columns: string) => PromiseLike<QueryResult<CandidateInsertResult[]>>;
-  };
+  nombre_completo: string;
+  fuente_url: string;
 };
 
 type CandidateSupabaseClient = {
-  from: (table: "candidatos_persona_encontrada") => CandidateQueryBuilder;
+  from: (table: "personas_encontradas") => {
+    upsert: (
+      rows: SearchCandidateInput[],
+      options: { onConflict: string; ignoreDuplicates: boolean },
+    ) => {
+      select: (columns: string) => PromiseLike<QueryResult<CandidateInsertResult[]>>;
+    };
+  };
 };
 
 export async function upsertFoundPersonCandidates(
@@ -34,7 +31,7 @@ export async function upsertFoundPersonCandidates(
   }
 
   return supabase
-    .from("candidatos_persona_encontrada")
+    .from("personas_encontradas")
     .upsert(candidates, { onConflict: "hash_fuente", ignoreDuplicates: true })
-    .select("id,url,score_confianza,nombre_detectado");
+    .select("id,nombre_completo,fuente_url");
 }

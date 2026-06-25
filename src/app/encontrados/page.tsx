@@ -6,11 +6,6 @@ export const revalidate = 60;
 
 export default async function EncontradosPage() {
   const persons = await getPersonasEncontradasPublicas();
-  const actualizado = new Date().toLocaleString("es-VE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
@@ -39,13 +34,13 @@ export default async function EncontradosPage() {
                   Personas encontradas
                 </h1>
                 <p className="mt-4 max-w-3xl text-lg text-slate-600">
-                  Lista pública de personas localizadas con revisión humana. La información se muestra con fuente trazable y puede actualizarse a medida que coordinadores verifican nuevos reportes.
+                  Lista pública mínima de personas localizadas: nombre, información relevante y enlace a la fuente original.
                 </p>
               </div>
               <aside className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
                 <p className="font-semibold">Información sensible</p>
                 <p className="mt-2">
-                  Esta página solo muestra reportes confirmados. Si ves un error o tienes una fuente mejor, contacta a los coordinadores antes de difundir.
+                  La información puede venir de publicaciones sociales u OCR. Verifica siempre la fuente antes de difundir.
                 </p>
               </aside>
             </div>
@@ -55,8 +50,8 @@ export default async function EncontradosPage() {
         <section className="mx-auto max-w-6xl space-y-4 px-4 py-8">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Confirmados públicamente</h2>
-              <p className="text-sm text-slate-600">{persons.length} registros · actualizado {actualizado}</p>
+              <h2 className="text-xl font-bold text-slate-900">Personas encontradas</h2>
+              <p className="text-sm text-slate-600">{persons.length} registros</p>
             </div>
             <Link href="/registro" className="text-sm font-semibold text-brand-700 hover:text-brand-900">
               Reportar o actualizar información →
