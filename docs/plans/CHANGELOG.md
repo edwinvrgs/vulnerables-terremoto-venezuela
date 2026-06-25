@@ -4,6 +4,29 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Estructuras: public community-validated damage map
+
+New **public surface** (`/estructuras`) for reporting and validating damage to
+infrastructure — buildings, roads, services. Unlike `casos` (private, PII,
+coordinator-only), structures are public information, so anon may read them. No
+manual approval: the community self-moderates via 👍/👎 + abuse flags.
+
+### Added
+- **`supabase/estructuras.sql`** — additive, idempotent migration. Tables `estructuras`, `estructuras_votos`, `estructuras_flags`. RLS: anon SELECT (only live, non-hidden rows) + INSERT; votes/flags written exclusively through `SECURITY DEFINER` RPCs (`votar_estructura`, `reportar_abuso_estructura`) so anon never touches those tables directly and IP/phone hashes are never exposed.
+- **Auto-moderation as generated columns** — `nivel_confianza` (`sin_verificar` / `confirmado` / `reportado`) and `auto_oculto` are `GENERATED ALWAYS … STORED` from the vote/flag counts. One source of truth, no recompute trigger. Thresholds mirrored in `src/lib/estructuras.ts` ↔ the SQL.
+- **`/estructuras`** — public page: Leaflet map (severity-colored `CircleMarker`s) + category filters + cards with confidence chip, 👍/👎 voting, and 🚩 abuse reporting.
+- **`/estructuras/reportar`** — RHF + Zod form (category, severity 1–3, structure status, location via GPS/tap-to-place map, source). Turnstile-verified, honeypot field. No personal data requested.
+- **API routes** — `GET/POST /api/estructuras`, `POST /api/estructuras/[id]/voto`, `POST /api/estructuras/[id]/reporte`. Create is Turnstile-verified; vote/flag hash the IP/phone server-side (`src/lib/hash.ts`) and call the RPCs.
+- **Anti-abuse "mini-usuario"** — flagging requires a phone, stored only as a salted hash (`ESTRUCTURAS_HASH_SALT`); one flag per phone, one vote per hashed IP. New shared `src/lib/turnstile.ts`.
+- **Constants/schema** — `CATEGORIA_ESTRUCTURA`, `ESTADO_ESTRUCTURA`, `SEVERIDAD_ESTRUCTURA`, `NIVEL_CONFIANZA` in `src/lib/constants.ts` (slugs in sync with the SQL); `estructuraSchema` + `defaultEstructura` in `src/lib/schemas.ts`.
+- **Landing nav** — "Mapa de daños" link added to the header.
+
+### Notes
+- Optional `ejecutar_retencion_estructuras()` for the existing retention cron (structures have no PII → hard-delete only).
+- After applying the migration, regenerate `database.types.ts` to type the new tables/RPCs (currently `Database = any`, so queries compile untyped).
+
+---
+
 ## 2026-06-25 — Trapped-under-rubble flag + enhanced stats & map
 
 ### Added

@@ -49,12 +49,20 @@ export default async function Home() {
           <span className="font-bold text-brand-800">
             Ayuda Terremoto Venezuela
           </span>
-          <Link
-            href="/registro"
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-          >
-            Reportar
-          </Link>
+          <nav className="flex items-center gap-2">
+            <Link
+              href="/estructuras"
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+            >
+              Mapa de daños
+            </Link>
+            <Link
+              href="/registro"
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              Reportar
+            </Link>
+          </nav>
         </div>
       </header>
 

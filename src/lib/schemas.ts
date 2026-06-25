@@ -1,10 +1,12 @@
 import { z } from "zod";
 import {
+  CATEGORIA_ESTRUCTURA,
   CONDICION_VIVIENDA,
   CONDICIONES_MEDICAS,
   DIAS_RESTANTES,
   DONDE_ESTA,
   ESTADO_EQUIPO,
+  ESTADO_ESTRUCTURA,
   NECESIDADES,
   type Option,
   RELACION,
@@ -383,4 +385,61 @@ export const defaultRegistro: RegistroForm = {
   grupo: {
     personas: [],
   },
+};
+
+/* -------------------------------------------------------------------------- */
+/* Estructuras (reporte público de daño)                                      */
+/* lat/lng son opcionales en el tipo pero el superRefine las exige: una        */
+/* estructura sin punto en el mapa no sirve. `website` es un honeypot anti-bot */
+/* (los humanos lo dejan vacío; el route handler ignora el envío si llega).    */
+/* -------------------------------------------------------------------------- */
+
+export const estructuraSchema = z
+  .object({
+    categoria: requiredSelect(CATEGORIA_ESTRUCTURA, "Selecciona una categoría"),
+    titulo: z
+      .string()
+      .trim()
+      .min(3, "Describe brevemente qué pasó")
+      .max(120, "Máximo 120 caracteres"),
+    descripcion: z.string().trim().max(500, "Máximo 500 caracteres").optional(),
+    severidad: z.number().int().min(1).max(3),
+    estado_estructura: optionalSelect(ESTADO_ESTRUCTURA),
+    estado: z.string().optional(),
+    municipio: z.string().optional(),
+    zona: z.string().optional(),
+    direccion: z.string().optional(),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    ubicacion_aproximada: z.boolean(),
+    fuente: z.string().trim().max(160).optional(),
+    website: z.string().max(200).optional(), // honeypot
+  })
+  .superRefine((e, ctx) => {
+    if (typeof e.lat !== "number" || typeof e.lng !== "number") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["lat"],
+        message: "Marca el lugar del daño en el mapa",
+      });
+    }
+  });
+
+export type EstructuraForm = z.infer<typeof estructuraSchema>;
+
+export const defaultEstructura: EstructuraForm = {
+  categoria: "",
+  titulo: "",
+  descripcion: "",
+  severidad: 2,
+  estado_estructura: "",
+  estado: "",
+  municipio: "",
+  zona: "",
+  direccion: "",
+  lat: undefined,
+  lng: undefined,
+  ubicacion_aproximada: false,
+  fuente: "",
+  website: "",
 };

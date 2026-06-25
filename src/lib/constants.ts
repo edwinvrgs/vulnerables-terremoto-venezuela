@@ -124,6 +124,43 @@ export const ESTADO_CASO = [
 ] as const satisfies readonly Option[];
 export type EstadoCaso = Values<typeof ESTADO_CASO>;
 
+/* -------------------------------------------------------------------------- */
+/* Estructuras (reportes públicos de daño en infraestructura)                 */
+/* Slugs en sync con supabase/estructuras.sql.                                */
+/* -------------------------------------------------------------------------- */
+
+export const CATEGORIA_ESTRUCTURA = [
+  { value: "estructural", label: "Daño estructural" },
+  { value: "via", label: "Vía bloqueada" },
+  { value: "servicios", label: "Falla de servicios" },
+  { value: "necesidad", label: "Necesidad urgente" },
+  { value: "replica", label: "Réplica sentida" },
+  { value: "otro", label: "Otro" },
+] as const satisfies readonly Option[];
+export type CategoriaEstructura = Values<typeof CATEGORIA_ESTRUCTURA>;
+
+export const ESTADO_ESTRUCTURA = [
+  { value: "colapsado", label: "Colapsado" },
+  { value: "dano_parcial", label: "Daño parcial" },
+  { value: "en_riesgo", label: "En riesgo" },
+  { value: "evacuado", label: "Evacuado" },
+] as const satisfies readonly Option[];
+export type EstadoEstructura = Values<typeof ESTADO_ESTRUCTURA>;
+
+/** Severidad 1–3 (coincide con el CHECK de la columna `severidad`). */
+export const SEVERIDAD_ESTRUCTURA = [
+  { value: "1", label: "Leve" },
+  { value: "2", label: "Moderado" },
+  { value: "3", label: "Grave" },
+] as const satisfies readonly Option[];
+
+/** Etiquetas del nivel de confianza derivado por la auto-moderación. */
+export const NIVEL_CONFIANZA: Record<string, string> = {
+  sin_verificar: "Sin verificar",
+  confirmado: "Confirmado por la comunidad",
+  reportado: "Reportado como incorrecto",
+};
+
 export type OrigenUbicacion = "gps" | "geocodificada" | "manual";
 
 /** Look up a Spanish label for a stored slug, falling back to the slug. */

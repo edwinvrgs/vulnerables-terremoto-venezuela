@@ -12,6 +12,11 @@ This folder holds the database definition for the platform.
 indexes, the priority-score triggers, Row-Level Security policies, and the two
 public aggregate functions used by the landing page.
 
+4. (Optional) For the **Estructuras** feature (public damage map), repeat with
+   [`estructuras.sql`](./estructuras.sql). It is additive and idempotent — it
+   does not touch `casos` or anything in `schema.sql`. After running it,
+   regenerate `database.types.ts` (see below) so the new tables/RPCs are typed.
+
 ## What gets created
 
 | Object | Purpose |
@@ -23,6 +28,21 @@ public aggregate functions used by the landing page.
 | `solicitudes_coordinador` | Coordinator access requests (approved manually) |
 | `estadisticas_publicas()` | Zero-PII headline counters + chart distributions (granted to `anon`) |
 | `mapa_agregado()` | Map points aggregated by sector, coordinates coarsened to ~1 km (granted to `anon`) |
+
+### From `estructuras.sql` (optional — public damage map)
+
+| Object | Purpose |
+|---|---|
+| `estructuras` | Public reports of damaged infrastructure (no PII). `nivel_confianza` / `auto_oculto` are generated from vote/flag counts |
+| `estructuras_votos` | One 👍/👎 vote per hashed IP per structure |
+| `estructuras_flags` | Abuse flags; one per hashed phone per structure |
+| `votar_estructura()` | `SECURITY DEFINER` — upsert a vote and recompute counts (granted to `anon`) |
+| `reportar_abuso_estructura()` | `SECURITY DEFINER` — record an abuse flag (granted to `anon`) |
+| `ejecutar_retencion_estructuras()` | Hard-delete structures older than 365 days (for the retention cron) |
+
+Unlike `casos`, **anon may SELECT `estructuras`** (only live, non-hidden rows) —
+damage info is public. Anon never touches the votes/flags tables directly; those
+go through the two `SECURITY DEFINER` RPCs so IP/phone hashes stay private.
 
 ## Security model (RLS)
 
