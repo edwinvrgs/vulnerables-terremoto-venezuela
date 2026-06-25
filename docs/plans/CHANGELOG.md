@@ -4,6 +4,23 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Trapped-under-rubble flag + enhanced stats & map
+
+### Added
+- **"Atrapado bajo escombros" toggle** — new field on `casos.atrapado_escombros` (boolean). Appears at the top of the Situación step as a high-visibility red toggle. Cases where this is true receive a +35 priority boost (the single highest-weighted factor), putting them first in any coordinator triage queue.
+- **Cross-step GPS urgency warning** — if a user marks persons as trapped but has not provided GPS coordinates, a red inline warning on the Situación step instructs them to return to the Ubicación step and activate the GPS.
+- **GPS instruction banner** — prominent amber banner added to the top of the Ubicación step, explaining why using the GPS button is critical in disaster zones.
+- **Map filter** — filter buttons (Todos / Atrapados / Sin atrapados) above the public map. Sectors with trapped reports use red markers; critical-but-not-trapped use orange; default is teal.
+- **"Atrapados" alert card** on the landing page — a full-width red panel that appears (and only appears) when at least one trapped report exists, showing the count and rescue context.
+- **Demographic stats row** — second stats grid on the landing page: Niños en grupos · Adultos mayores · Con discapacidad · Heridos graves (sourced from the denormalized `num_*` counts and `severidad_lesion`).
+- **Two new bar charts** — "Condiciones de salud reportadas" and "Equipos médicos necesarios" added to the "Panorama de necesidades" section, using distribution data from `condiciones_medicas`.
+- **`estadisticas_publicas()` RPC** returns 7 new aggregate keys: `atrapados`, `ninos_afectados`, `ancianos_afectados`, `discapacidad_afectados`, `heridos_graves`, `condiciones_medicas_dist`, `equipos_medicos_dist`.
+- **`mapa_agregado()` RPC** returns a new `atrapados BIGINT` column per sector cluster (rebuilt via `DROP + CREATE` since Postgres disallows return-type changes in `CREATE OR REPLACE`).
+- **`obtener_caso_propio()` / `actualizar_caso()`** — `atrapado_escombros` is now readable and writable via the self-update flow (`/actualizar`).
+- Fixed pre-existing bug in `ejecutar_retencion()`: removed `descripcion = NULL` reference to a column that does not exist on `casos`.
+
+---
+
 ## [Release v0.1.0]
 
 ### Added
