@@ -41,10 +41,12 @@ export function EstructuraCard({
   estructura,
   selected,
   onSelect,
+  index = 0,
 }: {
   estructura: Estructura;
   selected?: boolean;
   onSelect?: (id: string) => void;
+  index?: number;
 }) {
   const [up, setUp] = useState(estructura.up_votos);
   const [down, setDown] = useState(estructura.down_votos);
@@ -58,6 +60,11 @@ export function EstructuraCard({
   const [website, setWebsite] = useState(""); // honeypot
   const [reporteEstado, setReporteEstado] = useState<"idle" | "enviando" | "ok" | "error">("idle");
   const [reporteError, setReporteError] = useState<string | null>(null);
+
+  // El contador solo cambia cuando este usuario vota → el "bump" se activa
+  // tras el primer voto, nunca al montar.
+  const [haVotado, setHaVotado] = useState(false);
+  const bumpClass = haVotado ? "est-bump" : "";
 
   const { color, label: sevLabel } = severidadMeta(estructura.severidad);
   const lugar = [estructura.zona, estructura.municipio, estructura.estado]
@@ -75,6 +82,7 @@ export function EstructuraCard({
       setDown(r.down_votos);
       setConfianza(r.nivel_confianza);
       setMiVoto(valor);
+      setHaVotado(true);
       setVotoLocal(estructura.id, valor);
     } catch {
       /* el voto es best-effort */
@@ -103,12 +111,12 @@ export function EstructuraCard({
       data-estructura-id={estructura.id}
       onClick={onSelect ? () => onSelect(estructura.id) : undefined}
       aria-current={selected ? "true" : undefined}
-      className={`relative cursor-pointer scroll-mt-2 border-l-2 px-4 py-3.5 transition-colors ${
+      style={{ animationDelay: `${Math.min(index, 14) * 35}ms` }}
+      className={`est-row-in relative cursor-pointer scroll-mt-2 border-l-2 px-4 py-3.5 transition-colors ${
         selected
           ? "border-l-brand-600 bg-brand-50/70"
           : "border-l-transparent hover:bg-slate-50"
       }`}
-      style={selected ? undefined : { borderLeftColor: "transparent" }}
     >
       {/* meta superior: categoría + gravedad · confianza */}
       <div className="flex items-center justify-between gap-2">
@@ -167,14 +175,14 @@ export function EstructuraCard({
           aria-pressed={miVoto === 1}
           aria-label={`Sigue vigente (${up} a favor)`}
           title="Sigue vigente"
-          className={`inline-flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm font-medium tabular-nums transition-colors disabled:opacity-60 ${
+          className={`inline-flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm font-medium tabular-nums transition active:scale-95 disabled:opacity-60 ${
             miVoto === 1
               ? "border-brand-600 bg-brand-50 text-brand-700"
               : "border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
           <IconThumbsUp size={15} />
-          {up}
+          <span key={up} className={bumpClass}>{up}</span>
         </button>
         <button
           type="button"
@@ -183,14 +191,14 @@ export function EstructuraCard({
           aria-pressed={miVoto === -1}
           aria-label={`Ya no es correcto (${down} en contra)`}
           title="Ya no es correcto"
-          className={`inline-flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm font-medium tabular-nums transition-colors disabled:opacity-60 ${
+          className={`inline-flex h-8 min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm font-medium tabular-nums transition active:scale-95 disabled:opacity-60 ${
             miVoto === -1
               ? "border-amber-500 bg-amber-50 text-amber-700"
               : "border-slate-200 text-slate-600 hover:bg-slate-100"
           }`}
         >
           <IconThumbsDown size={15} />
-          {down}
+          <span key={down} className={bumpClass}>{down}</span>
         </button>
         <button
           type="button"

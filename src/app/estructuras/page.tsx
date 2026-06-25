@@ -14,11 +14,11 @@ import {
   IconX,
 } from "@/components/estructuras/icons";
 
+// Filtro de gravedad mínima. "Leve+" se omite porque equivaldría a "Todas".
 const SEVERIDADES = [
   { value: 0, label: "Todas" },
-  { value: 3, label: "Grave" },
   { value: 2, label: "Moderado+" },
-  { value: 1, label: "Leve+" },
+  { value: 3, label: "Graves" },
 ];
 
 function CardSkeleton() {
@@ -113,7 +113,7 @@ export default function EstructurasPage() {
   }
 
   const filtros = (
-    <div className="space-y-3 border-b border-slate-200 p-3">
+    <div className="space-y-3.5 border-b border-slate-200 p-3">
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
           <IconSearch size={18} />
@@ -128,55 +128,69 @@ export default function EstructurasPage() {
         />
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="flex-none text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-          Tipo
-        </span>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar por categoría">
-        <button
-          type="button"
-          onClick={() => setCategoria("")}
-          aria-pressed={categoria === ""}
-          className={`inline-flex min-h-9 flex-none cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors ${
-            categoria === ""
-              ? "bg-slate-800 text-white"
-              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          Todas
-          <span className="tabular-nums opacity-70">{estructuras.length}</span>
-        </button>
-        {CATEGORIA_ESTRUCTURA.map((c) => {
-          const Icon = CATEGORY_ICON[c.value] ?? IconAlert;
-          const n = conteoCategoria[c.value] ?? 0;
-          const activo = categoria === c.value;
-          return (
+      {/* Tipo — chips que se acomodan en varias líneas, sin scroll */}
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            Tipo
+          </span>
+          {hayFiltros && (
             <button
-              key={c.value}
               type="button"
-              onClick={() => setCategoria(activo ? "" : c.value)}
-              aria-pressed={activo}
-              disabled={n === 0 && !activo}
-              className={`inline-flex min-h-9 flex-none cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors disabled:cursor-default disabled:opacity-40 ${
-                activo
-                  ? "bg-slate-800 text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
+              onClick={limpiar}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800"
             >
-              <Icon size={15} />
-              {c.label}
-              <span className="tabular-nums opacity-70">{n}</span>
+              <IconX size={13} />
+              Limpiar filtros
             </button>
-          );
-        })}
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por categoría">
+          <button
+            type="button"
+            onClick={() => setCategoria("")}
+            aria-pressed={categoria === ""}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium transition active:scale-95 ${
+              categoria === ""
+                ? "bg-slate-800 text-white"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Todas
+            <span className="tabular-nums opacity-70">{estructuras.length}</span>
+          </button>
+          {CATEGORIA_ESTRUCTURA.map((c) => {
+            const Icon = CATEGORY_ICON[c.value] ?? IconAlert;
+            const n = conteoCategoria[c.value] ?? 0;
+            const activo = categoria === c.value;
+            return (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setCategoria(activo ? "" : c.value)}
+                aria-pressed={activo}
+                disabled={n === 0 && !activo}
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium transition active:scale-95 disabled:cursor-default disabled:opacity-40 ${
+                  activo
+                    ? "bg-slate-800 text-white"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Icon size={15} />
+                {c.label}
+                <span className="tabular-nums opacity-70">{n}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="flex-none text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+      {/* Gravedad — segmentado a todo el ancho, sin scroll */}
+      <div>
+        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">
           Gravedad
         </span>
-        <div className="inline-flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label="Filtrar por gravedad">
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Filtrar por gravedad">
           {SEVERIDADES.map((s) => {
             const activo = severidadMin === s.value;
             return (
@@ -185,8 +199,10 @@ export default function EstructurasPage() {
                 type="button"
                 onClick={() => setSeveridadMin(s.value)}
                 aria-pressed={activo}
-                className={`min-h-9 cursor-pointer px-3 text-sm font-medium transition-colors ${
-                  activo ? "bg-brand-600 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
+                className={`min-h-9 cursor-pointer rounded-lg border text-sm font-medium transition active:scale-95 ${
+                  activo
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
                 {s.label}
@@ -194,16 +210,6 @@ export default function EstructurasPage() {
             );
           })}
         </div>
-        {hayFiltros && (
-          <button
-            type="button"
-            onClick={limpiar}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-medium text-slate-500 hover:text-slate-800"
-          >
-            <IconX size={15} />
-            Limpiar
-          </button>
-        )}
       </div>
     </div>
   );
@@ -258,12 +264,13 @@ export default function EstructurasPage() {
 
       {estado === "listo" && visibles.length > 0 && (
         <div className="divide-y divide-slate-100">
-          {visibles.map((e) => (
+          {visibles.map((e, i) => (
             <EstructuraCard
               key={e.id}
               estructura={e}
               selected={e.id === seleccion}
               onSelect={setSeleccion}
+              index={i}
             />
           ))}
         </div>
@@ -280,7 +287,7 @@ export default function EstructurasPage() {
           </Link>
           <Link
             href="/estructuras/reportar"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 hover:shadow-md active:scale-95"
           >
             <IconPin size={16} />
             <span className="hidden sm:inline">Reportar daño</span>

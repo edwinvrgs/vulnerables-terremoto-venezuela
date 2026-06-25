@@ -51,15 +51,15 @@ function PopupCard({ e }: { e: Estructura }) {
   const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
   const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}`;
   return (
-    <div className="estpop" style={{ borderLeft: `4px solid ${color}` }}>
+    <div className="estpop">
       <div className="estpop-body">
         <div className="estpop-cat">
-          <CatIcon size={13} />
+          <span style={{ color }} className="estpop-cat-icon"><CatIcon size={14} /></span>
           <span className="estpop-cat-label">{labelFor(CATEGORIA_ESTRUCTURA, e.categoria)}</span>
           <span aria-hidden="true" className="estpop-cat-dot" style={{ backgroundColor: color }} />
           <span style={{ color }} className="estpop-sev">{sevLabel}</span>
         </div>
-        <h3 className="estpop-title">{e.titulo}</h3>
+        <h3 className="estpop-title" style={{ color }}>{e.titulo}</h3>
         {e.estado_estructura && (
           <div className="estpop-sub">{labelFor(ESTADO_ESTRUCTURA, e.estado_estructura)}</div>
         )}
@@ -114,7 +114,7 @@ function pinIcon(categoria: string, color: string, grave: boolean, selected: boo
   const ring = selected ? "box-shadow:0 0 0 4px rgba(37,99,235,.35);border-radius:50%;" : "";
   const pulse = grave ? `<span class="est-pin-pulse" style="--c:${color}"></span>` : "";
   const html = `
-    <div class="est-pin" style="position:relative;width:${w}px;height:${h}px;filter:drop-shadow(0 3px 4px rgba(15,23,42,.35));">
+    <div class="est-pin${selected ? " est-pin-selected" : ""}" style="position:relative;width:${w}px;height:${h}px;filter:drop-shadow(0 3px 4px rgba(15,23,42,.35));">
       ${pulse}
       <svg width="${w}" height="${h}" viewBox="-1 -1 34 44" xmlns="http://www.w3.org/2000/svg" style="position:relative;display:block;">
         <path d="M16 0C7.2 0 0 7.2 0 16c0 11 14 24.5 15.1 25.6a1.3 1.3 0 0 0 1.8 0C18 40.5 32 27 32 16 32 7.2 24.8 0 16 0z" fill="${color}" stroke="#fff" stroke-width="1.5"/>
