@@ -145,6 +145,21 @@ CREATE TABLE IF NOT EXISTS solicitudes_coordinador (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Approved coordinator registry. v1 approval is manual: the super-admin
+-- inserts or updates this row from the Supabase dashboard after inviting the
+-- user through Supabase Auth. A match by user_id OR email is accepted so access
+-- works even before the admin copies the auth.users UUID into this table.
+CREATE TABLE IF NOT EXISTS coordinadores_aprobados (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  email         TEXT UNIQUE NOT NULL,
+  nombre        TEXT,
+  organizacion  TEXT,
+  activo        BOOLEAN NOT NULL DEFAULT TRUE,
+  aprobado_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Migration: add new column to existing deployments before indexes reference it (safe to re-run)
 ALTER TABLE casos ADD COLUMN IF NOT EXISTS atrapado_escombros BOOLEAN DEFAULT FALSE;
 
@@ -159,6 +174,23 @@ CREATE INDEX IF NOT EXISTS idx_pg_caso             ON personas_grupo (caso_id);
 CREATE INDEX IF NOT EXISTS idx_cm_caso             ON condiciones_medicas (caso_id);
 CREATE INDEX IF NOT EXISTS idx_cm_persona          ON condiciones_medicas (persona_grupo_id);
 CREATE INDEX IF NOT EXISTS idx_hist_caso           ON historial_estado (caso_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_coord_email         ON coordinadores_aprobados (lower(email)) WHERE activo = TRUE;
+
+-- Helper used by RLS and server-side dashboard checks. SECURITY DEFINER avoids
+-- policy recursion while still returning only a boolean.
+CREATE OR REPLACE FUNCTION es_coordinador_aprobado()
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM coordinadores_aprobados ca
+    WHERE ca.activo = TRUE
+      AND (
+        ca.user_id = auth.uid()
+        OR lower(ca.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      )
+  );
+$$;
 
 -- ----------------------------------------------------------------------------
 -- 2. PRIORITY SCORE (single recompute path)
@@ -323,42 +355,55 @@ ALTER TABLE personas_grupo          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE condiciones_medicas     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE historial_estado        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE solicitudes_coordinador ENABLE ROW LEVEL SECURITY;
+ALTER TABLE coordinadores_aprobados ENABLE ROW LEVEL SECURITY;
 
 -- casos
 DROP POLICY IF EXISTS casos_insert_publico        ON casos;
 DROP POLICY IF EXISTS casos_select_coordinador    ON casos;
 DROP POLICY IF EXISTS casos_update_coordinador    ON casos;
 CREATE POLICY casos_insert_publico     ON casos FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY casos_select_coordinador ON casos FOR SELECT TO authenticated USING (true);
-CREATE POLICY casos_update_coordinador ON casos FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY casos_select_coordinador ON casos FOR SELECT TO authenticated USING (es_coordinador_aprobado());
+CREATE POLICY casos_update_coordinador ON casos FOR UPDATE TO authenticated USING (es_coordinador_aprobado()) WITH CHECK (es_coordinador_aprobado());
 
 -- personas_grupo (submitted together with the caso)
 DROP POLICY IF EXISTS pg_insert_publico     ON personas_grupo;
 DROP POLICY IF EXISTS pg_select_coordinador ON personas_grupo;
 DROP POLICY IF EXISTS pg_update_coordinador ON personas_grupo;
 CREATE POLICY pg_insert_publico     ON personas_grupo FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY pg_select_coordinador ON personas_grupo FOR SELECT TO authenticated USING (true);
-CREATE POLICY pg_update_coordinador ON personas_grupo FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY pg_select_coordinador ON personas_grupo FOR SELECT TO authenticated USING (es_coordinador_aprobado());
+CREATE POLICY pg_update_coordinador ON personas_grupo FOR UPDATE TO authenticated USING (es_coordinador_aprobado()) WITH CHECK (es_coordinador_aprobado());
 
 -- condiciones_medicas (submitted together with the caso)
 DROP POLICY IF EXISTS cm_insert_publico     ON condiciones_medicas;
 DROP POLICY IF EXISTS cm_select_coordinador ON condiciones_medicas;
 DROP POLICY IF EXISTS cm_update_coordinador ON condiciones_medicas;
 CREATE POLICY cm_insert_publico     ON condiciones_medicas FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY cm_select_coordinador ON condiciones_medicas FOR SELECT TO authenticated USING (true);
-CREATE POLICY cm_update_coordinador ON condiciones_medicas FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY cm_select_coordinador ON condiciones_medicas FOR SELECT TO authenticated USING (es_coordinador_aprobado());
+CREATE POLICY cm_update_coordinador ON condiciones_medicas FOR UPDATE TO authenticated USING (es_coordinador_aprobado()) WITH CHECK (es_coordinador_aprobado());
 
 -- historial_estado (coordinator-only; initial row written by SECURITY DEFINER trigger)
 DROP POLICY IF EXISTS hist_select_coordinador ON historial_estado;
 DROP POLICY IF EXISTS hist_insert_coordinador ON historial_estado;
-CREATE POLICY hist_select_coordinador ON historial_estado FOR SELECT TO authenticated USING (true);
-CREATE POLICY hist_insert_coordinador ON historial_estado FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY hist_select_coordinador ON historial_estado FOR SELECT TO authenticated USING (es_coordinador_aprobado());
+CREATE POLICY hist_insert_coordinador ON historial_estado FOR INSERT TO authenticated WITH CHECK (es_coordinador_aprobado());
 
 -- solicitudes_coordinador (anyone may request; coordinators read)
 DROP POLICY IF EXISTS sol_insert_publico     ON solicitudes_coordinador;
 DROP POLICY IF EXISTS sol_select_coordinador ON solicitudes_coordinador;
 CREATE POLICY sol_insert_publico     ON solicitudes_coordinador FOR INSERT TO anon, authenticated WITH CHECK (true);
-CREATE POLICY sol_select_coordinador ON solicitudes_coordinador FOR SELECT TO authenticated USING (true);
+CREATE POLICY sol_select_coordinador ON solicitudes_coordinador FOR SELECT TO authenticated
+  USING (
+    es_coordinador_aprobado()
+    OR lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+
+-- coordinadores_aprobados (approved users may read only their own approval row)
+DROP POLICY IF EXISTS coord_select_propio ON coordinadores_aprobados;
+CREATE POLICY coord_select_propio ON coordinadores_aprobados FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
 
 -- ----------------------------------------------------------------------------
 -- 3b. TABLE PRIVILEGES (a policy is NOT a grant)
@@ -374,6 +419,9 @@ GRANT SELECT, INSERT, UPDATE ON casos, personas_grupo, condiciones_medicas TO au
 GRANT INSERT ON solicitudes_coordinador TO anon;
 GRANT SELECT, INSERT ON solicitudes_coordinador TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON historial_estado TO authenticated;
+GRANT SELECT ON coordinadores_aprobados TO authenticated;
+REVOKE ALL ON FUNCTION es_coordinador_aprobado() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION es_coordinador_aprobado() TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 4. PUBLIC AGGREGATES (zero PII) for the landing page

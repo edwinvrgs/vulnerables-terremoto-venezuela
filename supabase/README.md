@@ -21,6 +21,8 @@ public aggregate functions used by the landing page.
 | `condiciones_medicas` | Chronic-condition sub-form; attaches to a caso **or** a group member (never both) |
 | `historial_estado` | Coordinator status audit log (initial row auto-created) |
 | `solicitudes_coordinador` | Coordinator access requests (approved manually) |
+| `coordinadores_aprobados` | Approved coordinator registry used by dashboard RLS |
+| `es_coordinador_aprobado()` | Boolean helper used by RLS and dashboard routes |
 | `estadisticas_publicas()` | Zero-PII headline counters + chart distributions (granted to `anon`) |
 | `mapa_agregado()` | Map points aggregated by sector, coordinates coarsened to ~1 km (granted to `anon`) |
 
@@ -30,8 +32,16 @@ public aggregate functions used by the landing page.
   `condiciones_medicas`) but can **never** `SELECT` victim rows.
 - The public landing page reads **only** the two aggregate functions above —
   it never touches raw rows.
-- **Authenticated coordinators** can read and update everything. Approve a
-  coordinator by inviting them under **Authentication → Users** in the dashboard.
+- **Approved coordinators** can read and update victim rows. Authentication
+  alone is not enough: the user must also have an active row in
+  `coordinadores_aprobados`.
+
+## Approve a coordinator
+
+1. Review the row in `solicitudes_coordinador`.
+2. Invite or confirm the user under **Authentication → Users**.
+3. Insert a row in `coordinadores_aprobados` with the approved email. Add
+   `user_id` when available; matching by email also works for v1.
 
 ## Regenerate TypeScript types (optional but recommended)
 

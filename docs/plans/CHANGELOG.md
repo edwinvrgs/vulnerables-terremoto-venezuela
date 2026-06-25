@@ -4,6 +4,18 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Coordinator dashboard MVP
+
+### Added
+- **`/dashboard` public access surface** — visible to everyone with a coordinator/rescuer access request form and magic-link login.
+- **Approved coordinator registry** — new `coordinadores_aprobados` table and `es_coordinador_aprobado()` helper. Authenticated users must be approved before reading/updating victim data.
+- **Dashboard RLS hardening** — `casos`, `personas_grupo`, `condiciones_medicas`, and `historial_estado` now require approved coordinator access for SELECT/UPDATE.
+- **Responsive triage view** — mobile cards and desktop/tablet list with detail panel, priority ordering, quick filters, search, status actions, assignment, and internal notes.
+- **Operational map tab** — Leaflet map for cases with coordinates plus an explicit list of cases without GPS so they do not disappear from operations.
+- **Supabase session proxy** — `proxy.ts` refreshes auth cookies for dashboard sessions under Next 16.
+
+---
+
 ## 2026-06-25 — Trapped-under-rubble flag + enhanced stats & map
 
 ### Added
