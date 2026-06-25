@@ -57,6 +57,12 @@ export default async function Home() {
               Casos activos
             </Link>
             <Link
+              href="/desaparecidos"
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+            >
+              Desaparecidos
+            </Link>
+            <Link
               href="/estructuras"
               className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
             >
@@ -111,6 +117,32 @@ export default async function Home() {
               </Link>
             </div>
           </div>
+        </section>
+
+        {/* Galería pública de personas desaparecidas */}
+        <section className="mx-auto max-w-6xl px-4 pt-10 sm:pt-14">
+          <Link
+            href="/desaparecidos"
+            className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-6"
+          >
+            <span className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+              </svg>
+            </span>
+            <div className="flex-1">
+              <h2 className="text-lg font-bold text-slate-900">Personas desaparecidas</h2>
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                Fotos, edades y últimas ubicaciones de personas sin contacto. Revisa la lista
+                o márcala como localizada si ya la encontraron.
+              </p>
+            </div>
+            <span className="inline-flex flex-none items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white">
+              Ver la lista
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+            </span>
+          </Link>
         </section>
 
         {/* Mapa de daños — superficie pública de estructuras */}
