@@ -55,7 +55,7 @@ POST /api/found-persons/search # ingesta server-side protegida
 Para futuras corridas hacia el bot de Telegram, usar el script permanente:
 
 ```bash
-npm run ingest:found-people:bot -- --query-limit 4
+npm run ingest:found-people:bot
 ```
 
 Por defecto corre en modo dry-run y guarda un JSON en `artifacts/found-people-ingest/` con:
@@ -68,7 +68,15 @@ Por defecto corre en modo dry-run y guarda un JSON en `artifacts/found-people-in
 Para subir al bot después de revisar el archivo:
 
 ```bash
-FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot -- --query-limit 4 --post-to-bot
+FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot --post-to-bot
 ```
 
 Los resultados sociales no se publican si no tienen un nombre extraído por patrón claro. En particular, el parser no debe usar el título/caption completo como fallback de `nombre_completo`, porque eso produce falsos positivos como “con vida” o “entre los escombros”.
+
+Para ahorrar créditos, SocialCrawl está desactivado por defecto (`queryLimit=0`). Esto hace que la actualización normal use solo la fuente OCR/GitHub. Para auditar redes sociales manualmente, correr una búsqueda pequeña:
+
+```bash
+npm run ingest:found-people:bot -- --query-limit 1
+```
+
+Cada query de SocialCrawl consume créditos; evita `--query-limit 4` salvo que sea una auditoría deliberada.
