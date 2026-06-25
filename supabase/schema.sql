@@ -1,0 +1,421 @@
+-- ============================================================================
+-- Plataforma de Ayuda a Víctimas — Terremoto Venezuela
+-- Full database setup. Paste this whole file into the Supabase SQL Editor and
+-- run it once. Safe to re-run (idempotent: drops/replaces functions, uses
+-- IF NOT EXISTS for tables). Order matters; do not reorder sections.
+--
+-- Notes / deviations from docs/TECH_STACK.md:
+--   * No STORED `edad` generated column. Postgres rejects generated columns
+--     built on AGE()/CURRENT_DATE (not IMMUTABLE). Age is derived in queries
+--     and the app from `fecha_nacimiento` instead.
+--   * Priority score is computed by a single recompute path: the BEFORE trigger
+--     on `casos` recomputes from the row's own fields + its group + medical
+--     rows. Inserts/updates/deletes on the child tables simply "touch" the caso
+--     (bump updated_at), which re-fires that recompute. One source of truth.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 1. TABLES
+-- ----------------------------------------------------------------------------
+
+-- One row per household / submission. Holds the primary victim inline.
+CREATE TABLE IF NOT EXISTS casos (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  numero_caso         TEXT UNIQUE NOT NULL,          -- e.g. VEN-2026-A3F2B1C4
+  cedula              TEXT,                          -- dedup key (V-/E- + digits)
+  primer_nombre       TEXT NOT NULL,
+  primer_apellido     TEXT NOT NULL,
+  telefono            TEXT,
+  telefono2           TEXT,
+  fecha_nacimiento    DATE,
+  sexo                TEXT,                          -- masculino / femenino / prefiero_no_decir
+
+  -- Location
+  estado              TEXT,
+  municipio           TEXT,
+  parroquia           TEXT,
+  sector              TEXT,
+  direccion           TEXT,
+  lat                 NUMERIC(10, 7),
+  lng                 NUMERIC(10, 7),
+  precision_gps       NUMERIC,                       -- accuracy in meters, if from device GPS
+  origen_ubicacion    TEXT,                          -- gps / geocodificada / manual
+
+  -- Current situation
+  donde_esta          TEXT,                          -- casa / refugio / calle / familiar / otro
+  nombre_refugio      TEXT,
+  condicion_vivienda  TEXT,                          -- destruida / dano_grave / dano_moderado / dano_leve / sin_dano
+  pct_dano            INT CHECK (pct_dano IS NULL OR (pct_dano BETWEEN 0 AND 100)),
+  dias_comida         TEXT,                          -- 0 / 1 / 2-3 / 4-7 / mas
+  tiene_ropa          BOOLEAN,
+  tiene_agua          BOOLEAN,
+  tiene_electricidad  BOOLEAN,
+  necesidades         TEXT[] DEFAULT '{}',           -- agua / comida / ropa / medicamentos / ...
+  notas               TEXT,
+
+  -- Primary victim injury
+  esta_herido         BOOLEAN DEFAULT FALSE,
+  severidad_lesion    TEXT,                          -- leve / moderada / grave
+  recibio_atencion    BOOLEAN,
+
+  -- Group quick counts (denormalized convenience; detail in personas_grupo)
+  num_ninos           INT DEFAULT 0,
+  num_adultos         INT DEFAULT 0,
+  num_ancianos        INT DEFAULT 0,
+  num_discapacidad    INT DEFAULT 0,
+
+  -- Reporter (volunteer-on-behalf)
+  es_voluntario       BOOLEAN DEFAULT FALSE,
+  nombre_voluntario   TEXT,
+  telefono_voluntario TEXT,
+  org_voluntario      TEXT,
+
+  -- Status / triage / meta
+  estado_caso         TEXT NOT NULL DEFAULT 'pendiente'
+                        CHECK (estado_caso IN ('pendiente','asignado','en_camino','atendido','cerrado','duplicado')),
+  prioridad           INT NOT NULL DEFAULT 0,        -- 0–100, computed by trigger
+  coordinador_id      UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  notas_internas      TEXT,                          -- coordinators only (RLS)
+
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Additional group members (the primary victim is on `casos` itself).
+CREATE TABLE IF NOT EXISTS personas_grupo (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  caso_id             UUID NOT NULL REFERENCES casos(id) ON DELETE CASCADE,
+  nombre              TEXT NOT NULL,
+  cedula              TEXT,
+  fecha_nacimiento    DATE,
+  relacion            TEXT,                          -- hijo / padre_madre / abuelo / conyuge / otro
+  tiene_discapacidad  BOOLEAN DEFAULT FALSE,
+  esta_herido         BOOLEAN DEFAULT FALSE,
+  severidad_lesion    TEXT,
+  recibio_atencion    BOOLEAN,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Chronic-condition sub-form. Attaches to EXACTLY ONE owner:
+-- the primary victim (caso_id) OR a group member (persona_grupo_id).
+CREATE TABLE IF NOT EXISTS condiciones_medicas (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  caso_id             UUID REFERENCES casos(id) ON DELETE CASCADE,
+  persona_grupo_id    UUID REFERENCES personas_grupo(id) ON DELETE CASCADE,
+
+  condiciones         TEXT[] DEFAULT '{}',           -- diabetes / hipertension / dialisis_renal / ...
+  requiere_medicacion BOOLEAN DEFAULT FALSE,
+  medicamentos        TEXT,
+  dias_medicacion     TEXT,                          -- 0 / 1 / 2-3 / 4-7 / mas
+  requiere_equipo     BOOLEAN DEFAULT FALSE,
+  tipo_equipo         TEXT[] DEFAULT '{}',           -- oxigeno / silla_ruedas / cama_ortopedica / dialisis / otro
+  estado_equipo       TEXT,                          -- disponible / danado / perdido
+  recibe_tratamiento  BOOLEAN DEFAULT FALSE,
+  lugar_tratamiento   TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  CONSTRAINT one_owner CHECK (
+    (caso_id IS NOT NULL)::INT + (persona_grupo_id IS NOT NULL)::INT = 1
+  )
+);
+
+-- Status audit log (coordinator workflow).
+CREATE TABLE IF NOT EXISTS historial_estado (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  caso_id         UUID NOT NULL REFERENCES casos(id) ON DELETE CASCADE,
+  estado          TEXT NOT NULL,
+  nota            TEXT,
+  coordinador_id  UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Coordinator access requests (approved manually by the super-admin).
+CREATE TABLE IF NOT EXISTS solicitudes_coordinador (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nombre        TEXT NOT NULL,
+  organizacion  TEXT,
+  email         TEXT NOT NULL,
+  telefono      TEXT,
+  mensaje       TEXT,
+  estado        TEXT NOT NULL DEFAULT 'pendiente'
+                  CHECK (estado IN ('pendiente','aprobada','rechazada')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes for triage/filter/sort and dedup.
+CREATE INDEX IF NOT EXISTS idx_casos_prioridad     ON casos (prioridad DESC);
+CREATE INDEX IF NOT EXISTS idx_casos_estado_caso   ON casos (estado_caso);
+CREATE INDEX IF NOT EXISTS idx_casos_ubicacion     ON casos (estado, municipio, parroquia);
+CREATE INDEX IF NOT EXISTS idx_casos_cedula        ON casos (cedula);
+CREATE INDEX IF NOT EXISTS idx_casos_created_at    ON casos (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pg_caso             ON personas_grupo (caso_id);
+CREATE INDEX IF NOT EXISTS idx_cm_caso             ON condiciones_medicas (caso_id);
+CREATE INDEX IF NOT EXISTS idx_cm_persona          ON condiciones_medicas (persona_grupo_id);
+CREATE INDEX IF NOT EXISTS idx_hist_caso           ON historial_estado (caso_id, created_at DESC);
+
+-- ----------------------------------------------------------------------------
+-- 2. PRIORITY SCORE (single recompute path)
+-- ----------------------------------------------------------------------------
+
+-- Score contributed by the caso's own fields. Pure function of the row.
+CREATE OR REPLACE FUNCTION fn_caso_fields_score(c casos)
+RETURNS INT
+LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE s INT := 0;
+BEGIN
+  -- Injury severity (primary victim)
+  IF    c.severidad_lesion = 'grave'    THEN s := s + 25;
+  ELSIF c.severidad_lesion = 'moderada' THEN s := s + 12;
+  ELSIF c.severidad_lesion = 'leve'     THEN s := s + 4;
+  END IF;
+
+  -- Days of food remaining (0 = max urgency)
+  IF    c.dias_comida = '0'   THEN s := s + 15;
+  ELSIF c.dias_comida = '1'   THEN s := s + 10;
+  ELSIF c.dias_comida = '2-3' THEN s := s + 5;
+  END IF;
+
+  -- Housing condition
+  IF    c.condicion_vivienda = 'destruida'  THEN s := s + 10;
+  ELSIF c.condicion_vivienda = 'dano_grave' THEN s := s + 6;
+  END IF;
+
+  -- No potable water
+  IF c.tiene_agua IS FALSE THEN s := s + 8; END IF;
+
+  RETURN s;
+END $$;
+
+-- Score contributed by the caso's group members + medical conditions.
+CREATE OR REPLACE FUNCTION fn_grupo_medico_score(p_caso_id UUID)
+RETURNS INT
+LANGUAGE plpgsql STABLE AS $$
+DECLARE s INT := 0; r RECORD;
+BEGIN
+  -- Children (<18) or elders (65+) present in the group → flat boost
+  IF EXISTS (
+    SELECT 1 FROM personas_grupo g
+    WHERE g.caso_id = p_caso_id
+      AND g.fecha_nacimiento IS NOT NULL
+      AND (date_part('year', age(g.fecha_nacimiento)) < 18
+        OR date_part('year', age(g.fecha_nacimiento)) >= 65)
+  ) THEN
+    s := s + 8;
+  END IF;
+
+  -- Medical conditions across primary victim + all group members of this caso
+  FOR r IN
+    SELECT cm.*
+    FROM condiciones_medicas cm
+    LEFT JOIN personas_grupo g ON g.id = cm.persona_grupo_id
+    WHERE cm.caso_id = p_caso_id OR g.caso_id = p_caso_id
+  LOOP
+    s := s + 6;  -- a chronic condition is present
+
+    -- Medication urgency (running out)
+    IF r.requiere_medicacion THEN
+      IF    r.dias_medicacion = '0'   THEN s := s + 15;
+      ELSIF r.dias_medicacion = '1'   THEN s := s + 8;
+      ELSIF r.dias_medicacion = '2-3' THEN s := s + 4;
+      END IF;
+    END IF;
+
+    -- Critical-condition boost: dialysis / cancer / cardiac / psychiatric
+    IF r.condiciones && ARRAY['dialisis_renal','cancer','enfermedad_cardiaca','trastorno_psiquiatrico'] THEN
+      s := s + 15;
+    END IF;
+  END LOOP;
+
+  RETURN s;
+END $$;
+
+-- BEFORE INSERT/UPDATE on casos: recompute the full 0–100 score.
+CREATE OR REPLACE FUNCTION trg_prioridad_caso()
+RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    NEW.updated_at := now();
+  END IF;
+  NEW.prioridad := LEAST(fn_caso_fields_score(NEW) + fn_grupo_medico_score(NEW.id), 100);
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS prioridad_caso ON casos;
+CREATE TRIGGER prioridad_caso
+  BEFORE INSERT OR UPDATE ON casos
+  FOR EACH ROW EXECUTE FUNCTION trg_prioridad_caso();
+
+-- Child-table changes "touch" the parent caso, which re-fires the recompute.
+CREATE OR REPLACE FUNCTION trg_touch_caso_from_grupo()
+RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE casos SET updated_at = now()
+    WHERE id = COALESCE(NEW.caso_id, OLD.caso_id);
+  RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS touch_caso_grupo ON personas_grupo;
+CREATE TRIGGER touch_caso_grupo
+  AFTER INSERT OR UPDATE OR DELETE ON personas_grupo
+  FOR EACH ROW EXECUTE FUNCTION trg_touch_caso_from_grupo();
+
+CREATE OR REPLACE FUNCTION trg_touch_caso_from_medica()
+RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE v_caso UUID;
+BEGIN
+  v_caso := COALESCE(NEW.caso_id, OLD.caso_id);
+  IF v_caso IS NULL THEN
+    SELECT g.caso_id INTO v_caso FROM personas_grupo g
+      WHERE g.id = COALESCE(NEW.persona_grupo_id, OLD.persona_grupo_id);
+  END IF;
+  IF v_caso IS NOT NULL THEN
+    UPDATE casos SET updated_at = now() WHERE id = v_caso;
+  END IF;
+  RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS touch_caso_medica ON condiciones_medicas;
+CREATE TRIGGER touch_caso_medica
+  AFTER INSERT OR UPDATE OR DELETE ON condiciones_medicas
+  FOR EACH ROW EXECUTE FUNCTION trg_touch_caso_from_medica();
+
+-- Seed the initial status history row when a caso is created.
+-- SECURITY DEFINER so the anonymous submitter can trigger it despite RLS.
+CREATE OR REPLACE FUNCTION trg_historial_inicial()
+RETURNS TRIGGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO historial_estado (caso_id, estado, nota)
+  VALUES (NEW.id, NEW.estado_caso, 'Reporte recibido');
+  RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS historial_inicial ON casos;
+CREATE TRIGGER historial_inicial
+  AFTER INSERT ON casos
+  FOR EACH ROW EXECUTE FUNCTION trg_historial_inicial();
+
+-- ----------------------------------------------------------------------------
+-- 3. ROW-LEVEL SECURITY
+--    Public/anon may INSERT a submission (no account). Only authenticated
+--    coordinators may read or update victim data. Public never SELECTs `casos`.
+-- ----------------------------------------------------------------------------
+
+ALTER TABLE casos                   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE personas_grupo          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE condiciones_medicas     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE historial_estado        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE solicitudes_coordinador ENABLE ROW LEVEL SECURITY;
+
+-- casos
+DROP POLICY IF EXISTS casos_insert_publico        ON casos;
+DROP POLICY IF EXISTS casos_select_coordinador    ON casos;
+DROP POLICY IF EXISTS casos_update_coordinador    ON casos;
+CREATE POLICY casos_insert_publico     ON casos FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY casos_select_coordinador ON casos FOR SELECT TO authenticated USING (true);
+CREATE POLICY casos_update_coordinador ON casos FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+
+-- personas_grupo (submitted together with the caso)
+DROP POLICY IF EXISTS pg_insert_publico     ON personas_grupo;
+DROP POLICY IF EXISTS pg_select_coordinador ON personas_grupo;
+DROP POLICY IF EXISTS pg_update_coordinador ON personas_grupo;
+CREATE POLICY pg_insert_publico     ON personas_grupo FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY pg_select_coordinador ON personas_grupo FOR SELECT TO authenticated USING (true);
+CREATE POLICY pg_update_coordinador ON personas_grupo FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+
+-- condiciones_medicas (submitted together with the caso)
+DROP POLICY IF EXISTS cm_insert_publico     ON condiciones_medicas;
+DROP POLICY IF EXISTS cm_select_coordinador ON condiciones_medicas;
+DROP POLICY IF EXISTS cm_update_coordinador ON condiciones_medicas;
+CREATE POLICY cm_insert_publico     ON condiciones_medicas FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY cm_select_coordinador ON condiciones_medicas FOR SELECT TO authenticated USING (true);
+CREATE POLICY cm_update_coordinador ON condiciones_medicas FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+
+-- historial_estado (coordinator-only; initial row written by SECURITY DEFINER trigger)
+DROP POLICY IF EXISTS hist_select_coordinador ON historial_estado;
+DROP POLICY IF EXISTS hist_insert_coordinador ON historial_estado;
+CREATE POLICY hist_select_coordinador ON historial_estado FOR SELECT TO authenticated USING (true);
+CREATE POLICY hist_insert_coordinador ON historial_estado FOR INSERT TO authenticated WITH CHECK (true);
+
+-- solicitudes_coordinador (anyone may request; coordinators read)
+DROP POLICY IF EXISTS sol_insert_publico     ON solicitudes_coordinador;
+DROP POLICY IF EXISTS sol_select_coordinador ON solicitudes_coordinador;
+CREATE POLICY sol_insert_publico     ON solicitudes_coordinador FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY sol_select_coordinador ON solicitudes_coordinador FOR SELECT TO authenticated USING (true);
+
+-- ----------------------------------------------------------------------------
+-- 4. PUBLIC AGGREGATES (zero PII) for the landing page
+--    SECURITY DEFINER bypasses RLS but returns ONLY counts/aggregates.
+-- ----------------------------------------------------------------------------
+
+-- Headline counters + distributions for charts, as one JSON object.
+CREATE OR REPLACE FUNCTION estadisticas_publicas()
+RETURNS JSONB
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'total_reportes',         (SELECT count(*) FROM casos),
+    'personas_afectadas',     (SELECT count(*) FROM casos) + (SELECT count(*) FROM personas_grupo),
+    'en_refugio',             (SELECT count(*) FROM casos WHERE donde_esta = 'refugio'),
+    'en_calle',               (SELECT count(*) FROM casos WHERE donde_esta = 'calle'),
+    'casos_medicos_criticos', (
+        SELECT count(DISTINCT c.id) FROM casos c
+        LEFT JOIN condiciones_medicas cm ON cm.caso_id = c.id
+        LEFT JOIN personas_grupo g ON g.caso_id = c.id
+        LEFT JOIN condiciones_medicas cmg ON cmg.persona_grupo_id = g.id
+        WHERE c.severidad_lesion = 'grave'
+           OR cm.condiciones  && ARRAY['dialisis_renal','cancer','enfermedad_cardiaca','trastorno_psiquiatrico']
+           OR cmg.condiciones && ARRAY['dialisis_renal','cancer','enfermedad_cardiaca','trastorno_psiquiatrico']
+    ),
+    'vivienda', (
+        SELECT coalesce(jsonb_object_agg(condicion_vivienda, n), '{}'::jsonb)
+        FROM (SELECT condicion_vivienda, count(*) n FROM casos
+              WHERE condicion_vivienda IS NOT NULL GROUP BY condicion_vivienda) t
+    ),
+    'comida', (
+        SELECT coalesce(jsonb_object_agg(dias_comida, n), '{}'::jsonb)
+        FROM (SELECT dias_comida, count(*) n FROM casos
+              WHERE dias_comida IS NOT NULL GROUP BY dias_comida) t
+    ),
+    'necesidades', (
+        SELECT coalesce(jsonb_object_agg(need, n), '{}'::jsonb)
+        FROM (SELECT unnest(necesidades) need, count(*) n FROM casos GROUP BY 1) t
+    ),
+    'actualizado', now()
+  );
+$$;
+
+-- Map points aggregated by sector with coarsened coordinates (no exact address).
+CREATE OR REPLACE FUNCTION mapa_agregado()
+RETURNS TABLE (
+  estado    TEXT,
+  municipio TEXT,
+  parroquia TEXT,
+  sector    TEXT,
+  lat       NUMERIC,
+  lng       NUMERIC,
+  total     BIGINT,
+  criticos  BIGINT
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT
+    estado, municipio, parroquia, sector,
+    round(avg(lat)::numeric, 2) AS lat,   -- coarsen to ~1km so no home is pinpointed
+    round(avg(lng)::numeric, 2) AS lng,
+    count(*) AS total,
+    count(*) FILTER (WHERE prioridad >= 50) AS criticos
+  FROM casos
+  WHERE lat IS NOT NULL AND lng IS NOT NULL
+  GROUP BY estado, municipio, parroquia, sector
+  HAVING count(*) > 0;
+$$;
+
+-- Expose ONLY the aggregate functions to anonymous visitors.
+GRANT EXECUTE ON FUNCTION estadisticas_publicas() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION mapa_agregado()         TO anon, authenticated;
+
+-- ============================================================================
+-- End of setup.
+-- ============================================================================

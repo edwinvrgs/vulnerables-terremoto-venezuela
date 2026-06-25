@@ -280,7 +280,7 @@ function generarNumeroCaso(): string {
 
 ## Deployment Checklist
 
-- [ ] Create Supabase project → copy `SUPABASE_URL` + `SUPABASE_ANON_KEY`
+- [ ] Create Supabase project → copy `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY`
 - [ ] Run schema SQL in Supabase SQL editor
 - [ ] Enable RLS on all tables
 - [ ] `npx create-next-app@latest` with TypeScript + Tailwind
