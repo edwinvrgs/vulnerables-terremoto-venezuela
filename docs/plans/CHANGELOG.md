@@ -4,6 +4,36 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Public dashboard + comments on cases
+
+### Changed
+- **`/dashboard` is now fully public** — removed all auth gates, coordinator access
+  request and login surfaces. The private `DashboardOperativo` (PII + coordinator
+  actions) is no longer served; replaced with the anonymous-friendly `DashboardCasos`.
+- **`/dashboard/public`** redirects to `/dashboard`.
+
+### Added
+- **Case comments** — new `comentarios_casos` table (public INSERT + SELECT).
+  `casos_publicos()` RPC includes `comentarios` in each case. `POST
+  /api/dashboard/cases/[id]/comments` to create a comment (name required, contact
+  optional). UI: collapsible on mobile, always expanded on desktop, with form
+  and list of existing comments.
+- **Server-side search by cédula** (in `casos_publicos(p_busqueda TEXT)`) —
+  later reverted; the cédula-search overload was dropped and the RPC returned to
+  a no-parameter signature. Searching by name/número de caso remains client-side.
+
+### Fixed
+- **PostgreSQL function overload conflict** — migration 20260625000002 created a
+  second `casos_publicos(TEXT)` alongside the original `casos_publicos()`, causing
+  "Could not choose the best candidate function". Fixed in
+  20260625000003 which dropped the no-parameter overload, and in
+  20260625000004 which restored it cleanly.
+- **Mobile stats layout** — 2-column grid on mobile, smaller numbers.
+- **Default selection** — no case is selected on page load; clicking the same
+  card again toggles the detail closed.
+
+---
+
 ## 2026-06-25 — Estructuras: foto opcional + CTA en el landing
 
 ### Added
