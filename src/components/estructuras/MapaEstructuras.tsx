@@ -14,9 +14,80 @@ import {
   useMap,
 } from "react-leaflet";
 import { CENTRO_VENEZUELA, getDevicePosition } from "@/lib/geocoding";
-import { labelFor, CATEGORIA_ESTRUCTURA, NIVEL_CONFIANZA } from "@/lib/constants";
+import {
+  labelFor,
+  CATEGORIA_ESTRUCTURA,
+  ESTADO_ESTRUCTURA,
+  NIVEL_CONFIANZA,
+} from "@/lib/constants";
 import { severidadMeta, type Estructura } from "@/lib/estructuras";
-import { CATEGORY_GLYPH_PATH } from "./icons";
+import {
+  CATEGORY_GLYPH_PATH,
+  CATEGORY_ICON,
+  IconAlert,
+  IconCheck,
+  IconNavigation,
+  IconPin,
+  IconThumbsDown,
+  IconThumbsUp,
+} from "./icons";
+
+const CONF_ICON: Record<string, (p: { size?: number }) => React.ReactElement> = {
+  confirmado: IconCheck,
+  reportado: IconAlert,
+  sin_verificar: IconAlert,
+};
+const CONF_CLASS: Record<string, string> = {
+  confirmado: "estpop-conf-ok",
+  reportado: "estpop-conf-warn",
+  sin_verificar: "estpop-conf-muted",
+};
+
+// Tarjeta del popup (contenido React; el contenedor de Leaflet se reestiliza en globals.css).
+function PopupCard({ e }: { e: Estructura }) {
+  const { color, label: sevLabel } = severidadMeta(e.severidad);
+  const CatIcon = CATEGORY_ICON[e.categoria] ?? IconAlert;
+  const ConfIcon = CONF_ICON[e.nivel_confianza] ?? IconAlert;
+  const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
+  const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}`;
+  return (
+    <div className="estpop">
+      <span className="estpop-accent" style={{ backgroundColor: color }} aria-hidden="true" />
+      <div className="estpop-body">
+        <div className="estpop-cat">
+          <CatIcon size={13} />
+          <span className="estpop-cat-label">{labelFor(CATEGORIA_ESTRUCTURA, e.categoria)}</span>
+          <span aria-hidden="true" className="estpop-cat-dot" style={{ backgroundColor: color }} />
+          <span style={{ color }} className="estpop-sev">{sevLabel}</span>
+        </div>
+        <h3 className="estpop-title">{e.titulo}</h3>
+        {e.estado_estructura && (
+          <div className="estpop-sub">{labelFor(ESTADO_ESTRUCTURA, e.estado_estructura)}</div>
+        )}
+        <div className="estpop-chips">
+          <span className={`estpop-conf ${CONF_CLASS[e.nivel_confianza] ?? CONF_CLASS.sin_verificar}`}>
+            <ConfIcon size={12} />
+            {NIVEL_CONFIANZA[e.nivel_confianza] ?? e.nivel_confianza}
+          </span>
+          <span className="estpop-votes" aria-label={`${e.up_votos} a favor, ${e.down_votos} en contra`}>
+            <IconThumbsUp size={13} /> {e.up_votos}
+            <IconThumbsDown size={13} /> {e.down_votos}
+          </span>
+        </div>
+        {lugar && (
+          <div className="estpop-loc">
+            <IconPin size={13} />
+            <span>{lugar}{e.ubicacion_aproximada ? " (aprox.)" : ""}</span>
+          </div>
+        )}
+        <a className="estpop-cta" href={dirUrl} target="_blank" rel="noopener noreferrer">
+          <IconNavigation size={15} />
+          Cómo llegar
+        </a>
+      </div>
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ markers */
 // Teardrop pin built as an asset-free divIcon (default Leaflet PNGs break under
@@ -46,8 +117,8 @@ function pinIcon(categoria: string, color: string, grave: boolean, selected: boo
   const html = `
     <div class="est-pin" style="position:relative;width:${w}px;height:${h}px;filter:drop-shadow(0 3px 4px rgba(15,23,42,.35));">
       ${pulse}
-      <svg width="${w}" height="${h}" viewBox="0 0 32 42" xmlns="http://www.w3.org/2000/svg" style="position:relative;display:block;">
-        <path d="M16 0C7.2 0 0 7.2 0 16c0 11 14 24.5 15.1 25.6a1.3 1.3 0 0 0 1.8 0C18 40.5 32 27 32 16 32 7.2 24.8 0 16 0z" fill="${color}"/>
+      <svg width="${w}" height="${h}" viewBox="-1 -1 34 44" xmlns="http://www.w3.org/2000/svg" style="position:relative;display:block;">
+        <path d="M16 0C7.2 0 0 7.2 0 16c0 11 14 24.5 15.1 25.6a1.3 1.3 0 0 0 1.8 0C18 40.5 32 27 32 16 32 7.2 24.8 0 16 0z" fill="${color}" stroke="#fff" stroke-width="1.5"/>
         <circle cx="16" cy="16" r="11.5" fill="#fff"/>
       </svg>
       <span style="position:absolute;top:${top}px;left:${left}px;width:${g}px;height:${g}px;display:flex;align-items:center;justify-content:center;${ring}">
@@ -193,8 +264,6 @@ export default function MapaEstructuras({
           const { color } = severidadMeta(e.severidad);
           const lat = e.lat as number;
           const lng = e.lng as number;
-          const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
-          const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
           return (
             <Marker
               key={e.id}
@@ -203,22 +272,8 @@ export default function MapaEstructuras({
               zIndexOffset={(e.id === selectedId ? 1000 : 0) + (e.severidad >= 3 ? 500 : 0)}
               eventHandlers={onSelect ? { click: () => onSelect(e.id) } : undefined}
             >
-              <Popup>
-                <div className="est-popup">
-                  <strong className="est-popup-title">{e.titulo}</strong>
-                  <div className="est-popup-meta">
-                    {labelFor(CATEGORIA_ESTRUCTURA, e.categoria)} ·{" "}
-                    {severidadMeta(e.severidad).label}
-                  </div>
-                  <div className="est-popup-meta">
-                    {NIVEL_CONFIANZA[e.nivel_confianza] ?? e.nivel_confianza}
-                  </div>
-                  {lugar && <div className="est-popup-loc">{lugar}</div>}
-                  <a className="est-popup-dir" href={dirUrl} target="_blank" rel="noopener noreferrer">
-                    Cómo llegar
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-                  </a>
-                </div>
+              <Popup maxWidth={280} minWidth={232} closeButton autoPan>
+                <PopupCard e={e} />
               </Popup>
             </Marker>
           );
