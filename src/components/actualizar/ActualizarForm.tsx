@@ -100,6 +100,7 @@ export function ActualizarForm() {
         telefono: String(c.telefono ?? ""),
         telefono2: String(c.telefono2 ?? ""),
         situacion: {
+          atrapado_escombros: Boolean(c.atrapado_escombros),
           donde_esta: String(c.donde_esta ?? ""),
           nombre_refugio: String(c.nombre_refugio ?? ""),
           condicion_vivienda: String(c.condicion_vivienda ?? ""),
@@ -128,6 +129,7 @@ export function ActualizarForm() {
       const updates = {
         telefono: data.telefono || null,
         telefono2: data.telefono2 || null,
+        atrapado_escombros: data.situacion.atrapado_escombros,
         donde_esta: data.situacion.donde_esta,
         nombre_refugio: data.situacion.nombre_refugio || null,
         condicion_vivienda: data.situacion.condicion_vivienda,

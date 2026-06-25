@@ -213,6 +213,7 @@ export const ubicacionSchema = z.object({
 
 export const situacionSchema = z
   .object({
+    atrapado_escombros: z.boolean(),
     donde_esta: requiredSelect(DONDE_ESTA),
     nombre_refugio: z.string().optional(),
     condicion_vivienda: requiredSelect(CONDICION_VIVIENDA),
@@ -319,6 +320,7 @@ export const defaultActualizar: ActualizarData = {
   telefono: "",
   telefono2: "",
   situacion: {
+    atrapado_escombros: false,
     donde_esta: "",
     nombre_refugio: "",
     condicion_vivienda: "",
@@ -366,6 +368,7 @@ export const defaultRegistro: RegistroForm = {
     origen_ubicacion: undefined,
   },
   situacion: {
+    atrapado_escombros: false,
     donde_esta: "",
     nombre_refugio: "",
     condicion_vivienda: "",

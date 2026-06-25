@@ -82,6 +82,8 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
     precision_gps: ubicacion.precision_gps ?? null,
     origen_ubicacion: orNull(ubicacion.origen_ubicacion),
 
+    atrapado_escombros: situacion.atrapado_escombros,
+
     donde_esta: orNull(situacion.donde_esta),
     nombre_refugio: orNull(situacion.nombre_refugio),
     condicion_vivienda: orNull(situacion.condicion_vivienda),

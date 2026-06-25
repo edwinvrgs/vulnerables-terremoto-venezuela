@@ -10,6 +10,13 @@ export type EstadisticasPublicas = {
   vivienda: Record<string, number>;
   comida: Record<string, number>;
   necesidades: Record<string, number>;
+  atrapados: number;
+  ninos_afectados: number;
+  ancianos_afectados: number;
+  discapacidad_afectados: number;
+  heridos_graves: number;
+  condiciones_medicas_dist: Record<string, number>;
+  equipos_medicos_dist: Record<string, number>;
   actualizado: string;
 };
 
@@ -23,6 +30,7 @@ export type MapaPunto = {
   lng: number;
   total: number;
   criticos: number;
+  atrapados: number;
 };
 
 const EMPTY: EstadisticasPublicas = {
@@ -34,6 +42,13 @@ const EMPTY: EstadisticasPublicas = {
   vivienda: {},
   comida: {},
   necesidades: {},
+  atrapados: 0,
+  ninos_afectados: 0,
+  ancianos_afectados: 0,
+  discapacidad_afectados: 0,
+  heridos_graves: 0,
+  condiciones_medicas_dist: {},
+  equipos_medicos_dist: {},
   actualizado: new Date().toISOString(),
 };
 

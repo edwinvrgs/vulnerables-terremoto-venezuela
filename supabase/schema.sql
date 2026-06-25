@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS casos (
 
   -- Primary victim injury
   esta_herido         BOOLEAN DEFAULT FALSE,
+  atrapado_escombros  BOOLEAN DEFAULT FALSE,         -- atrapado bajo escombros (triggers rescue priority)
   severidad_lesion    TEXT,                          -- leve / moderada / grave
   recibio_atencion    BOOLEAN,
 
@@ -144,12 +145,16 @@ CREATE TABLE IF NOT EXISTS solicitudes_coordinador (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Migration: add new column to existing deployments before indexes reference it (safe to re-run)
+ALTER TABLE casos ADD COLUMN IF NOT EXISTS atrapado_escombros BOOLEAN DEFAULT FALSE;
+
 -- Indexes for triage/filter/sort and dedup.
 CREATE INDEX IF NOT EXISTS idx_casos_prioridad     ON casos (prioridad DESC);
 CREATE INDEX IF NOT EXISTS idx_casos_estado_caso   ON casos (estado_caso);
 CREATE INDEX IF NOT EXISTS idx_casos_ubicacion     ON casos (estado, municipio, parroquia);
 CREATE INDEX IF NOT EXISTS idx_casos_cedula        ON casos (cedula);
 CREATE INDEX IF NOT EXISTS idx_casos_created_at    ON casos (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_casos_atrapados     ON casos (atrapado_escombros) WHERE atrapado_escombros = TRUE;
 CREATE INDEX IF NOT EXISTS idx_pg_caso             ON personas_grupo (caso_id);
 CREATE INDEX IF NOT EXISTS idx_cm_caso             ON condiciones_medicas (caso_id);
 CREATE INDEX IF NOT EXISTS idx_cm_persona          ON condiciones_medicas (persona_grupo_id);
@@ -165,6 +170,9 @@ RETURNS INT
 LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE s INT := 0;
 BEGIN
+  -- Atrapado bajo escombros (highest single factor — triggers rescue priority)
+  IF c.atrapado_escombros IS TRUE THEN s := s + 35; END IF;
+
   -- Injury severity (primary victim)
   IF    c.severidad_lesion = 'grave'    THEN s := s + 25;
   ELSIF c.severidad_lesion = 'moderada' THEN s := s + 12;
@@ -404,11 +412,28 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
         SELECT coalesce(jsonb_object_agg(need, n), '{}'::jsonb)
         FROM (SELECT unnest(necesidades) need, count(*) n FROM casos GROUP BY 1) t
     ),
+    'atrapados',              (SELECT count(*)                        FROM casos WHERE atrapado_escombros = TRUE),
+    'ninos_afectados',        (SELECT COALESCE(SUM(num_ninos),        0) FROM casos),
+    'ancianos_afectados',     (SELECT COALESCE(SUM(num_ancianos),     0) FROM casos),
+    'discapacidad_afectados', (SELECT COALESCE(SUM(num_discapacidad), 0) FROM casos),
+    'heridos_graves',         (SELECT count(*)                        FROM casos WHERE severidad_lesion = 'grave'),
+    'condiciones_medicas_dist', (
+        SELECT COALESCE(jsonb_object_agg(cond, n), '{}'::jsonb)
+        FROM (SELECT unnest(condiciones) cond, count(*) n
+              FROM condiciones_medicas GROUP BY 1) t
+    ),
+    'equipos_medicos_dist', (
+        SELECT COALESCE(jsonb_object_agg(equipo, n), '{}'::jsonb)
+        FROM (SELECT unnest(tipo_equipo) equipo, count(*) n
+              FROM condiciones_medicas
+              WHERE tipo_equipo IS NOT NULL AND tipo_equipo <> '{}' GROUP BY 1) t
+    ),
     'actualizado', now()
   );
 $$;
 
 -- Map points aggregated by sector with coarsened coordinates (no exact address).
+DROP FUNCTION IF EXISTS mapa_agregado();
 CREATE OR REPLACE FUNCTION mapa_agregado()
 RETURNS TABLE (
   estado    TEXT,
@@ -418,7 +443,8 @@ RETURNS TABLE (
   lat       NUMERIC,
   lng       NUMERIC,
   total     BIGINT,
-  criticos  BIGINT
+  criticos  BIGINT,
+  atrapados BIGINT
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT
@@ -426,7 +452,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     round(avg(lat)::numeric, 2) AS lat,   -- coarsen to ~1km so no home is pinpointed
     round(avg(lng)::numeric, 2) AS lng,
     count(*) AS total,
-    count(*) FILTER (WHERE prioridad >= 50) AS criticos
+    count(*) FILTER (WHERE prioridad >= 50) AS criticos,
+    count(*) FILTER (WHERE atrapado_escombros = TRUE) AS atrapados
   FROM casos
   WHERE lat IS NOT NULL AND lng IS NOT NULL
   GROUP BY estado, municipio, parroquia, sector
@@ -468,6 +495,7 @@ BEGIN
     'estado_caso',        c.estado_caso,
     'telefono',           coalesce(c.telefono, ''),
     'telefono2',          coalesce(c.telefono2, ''),
+    'atrapado_escombros', coalesce(c.atrapado_escombros, false),
     'donde_esta',         coalesce(c.donde_esta, ''),
     'nombre_refugio',     coalesce(c.nombre_refugio, ''),
     'condicion_vivienda', coalesce(c.condicion_vivienda, ''),
@@ -547,6 +575,9 @@ BEGIN
                               THEN p_updates->>'telefono'           ELSE telefono END,
     telefono2          = CASE WHEN p_updates ? 'telefono2'
                               THEN p_updates->>'telefono2'          ELSE telefono2 END,
+    atrapado_escombros = CASE WHEN p_updates ? 'atrapado_escombros'
+                              THEN (p_updates->>'atrapado_escombros')::BOOLEAN
+                              ELSE atrapado_escombros END,
     donde_esta         = CASE WHEN p_updates ? 'donde_esta'
                               THEN p_updates->>'donde_esta'         ELSE donde_esta END,
     nombre_refugio     = CASE WHEN p_updates ? 'nombre_refugio'
@@ -645,7 +676,6 @@ BEGIN
     cedula         = '***',
     telefono       = NULL,
     telefono2      = NULL,
-    descripcion    = NULL,
     notas          = NULL,
     -- Coarsen coordinates to ~10 km so map still works but no home is pinpointed.
     lat            = CASE WHEN lat IS NOT NULL THEN round(lat::numeric, 1) ELSE NULL END,
@@ -671,7 +701,7 @@ $$;
 
 -- Called only by the cron API route (which supplies its own auth token).
 -- anon can EXECUTE; the route's Bearer check is the real gate.
-GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION ejecutar_retencion() TO authenticated;
 
 -- ============================================================================
 -- End of setup.

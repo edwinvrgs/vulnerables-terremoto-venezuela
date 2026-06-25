@@ -6,9 +6,11 @@ import { BarList, type BarItem } from "@/components/landing/BarList";
 import CompartirEnlace from "@/components/CompartirEnlace";
 import MapaPublicoLazy from "@/components/mapa/MapaPublicoLazy";
 import {
+  CONDICIONES_MEDICAS,
   CONDICION_VIVIENDA,
   DIAS_RESTANTES,
   NECESIDADES,
+  TIPO_EQUIPO,
   labelFor,
   type Option,
 } from "@/lib/constants";
@@ -99,6 +101,22 @@ export default async function Home() {
           <h2 id="stats-h" className="sr-only">
             Estadísticas generales
           </h2>
+          {stats.atrapados > 0 && (
+            <div className="rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
+                Personas atrapadas bajo escombros
+              </p>
+              <p className="mt-1 text-4xl font-bold text-red-600">
+                {nf(stats.atrapados)}
+              </p>
+              <p className="mt-1 text-sm text-red-700">
+                {stats.atrapados === 1
+                  ? "reporte con personas atrapadas"
+                  : "reportes con personas atrapadas"}{" "}
+                — equipos de rescate prioricen estas ubicaciones!
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <StatCard label="Reportes totales" value={nf(stats.total_reportes)} />
             <StatCard
@@ -114,6 +132,19 @@ export default async function Home() {
             <StatCard
               label="Casos médicos críticos"
               value={nf(stats.casos_medicos_criticos)}
+              accent="text-critica"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard label="Niños en grupos" value={nf(stats.ninos_afectados)} />
+            <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} />
+            <StatCard
+              label="Con discapacidad"
+              value={nf(stats.discapacidad_afectados)}
+            />
+            <StatCard
+              label="Heridos graves"
+              value={nf(stats.heridos_graves)}
               accent="text-critica"
             />
           </div>
@@ -164,6 +195,16 @@ export default async function Home() {
               items={toItems(stats.necesidades, NECESIDADES)}
               color="bg-brand-600"
             />
+            <BarList
+              title="Condiciones de salud reportadas"
+              items={toItems(stats.condiciones_medicas_dist, CONDICIONES_MEDICAS)}
+              color="bg-purple-500"
+            />
+            <BarList
+              title="Equipos médicos necesarios"
+              items={toItems(stats.equipos_medicos_dist, TIPO_EQUIPO)}
+              color="bg-orange-500"
+            />
           </div>
         </section>
 
@@ -211,6 +252,15 @@ export default async function Home() {
               className="font-medium text-brand-700 hover:underline"
             >
               jesusareyesv.ve@gmail.com
+            </a>
+          </p>
+          <p className="mt-2">
+            ¿Quieres colaborar en el desarrollo de esta app?{" "}
+            <a
+              href="https://github.com/jesusareyesv/vulnerables-terremoto-venezuela"
+              className="font-medium text-brand-700 hover:underline"
+            >
+              Repo de GitHub
             </a>
           </p>
         </div>

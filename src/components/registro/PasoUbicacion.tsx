@@ -21,6 +21,17 @@ export function PasoUbicacion() {
 
   return (
     <div className="space-y-5">
+      <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+        <p className="text-sm font-bold text-amber-800">
+          Tu ubicación GPS es fundamental para recibir ayuda
+        </p>
+        <p className="mt-1 text-sm text-amber-700">
+          Usa el botón <strong>«Usar GPS»</strong> más abajo para que los equipos de rescate
+          y ayuda lleguen exactamente donde estás. Una dirección escrita puede ser imprecisa
+          en zonas afectadas por el terremoto.
+        </p>
+      </div>
+
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
           name="ubicacion.estado"
