@@ -70,5 +70,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message, providerErrors: searchResult.errors }, { status: 500 });
   }
 
-  return NextResponse.json({ inserted: data?.length ?? 0, candidates: data ?? [], errors: searchResult.errors });
+  return NextResponse.json({ inserted: data?.length ?? 0, candidates: mapUpsertedRows(data ?? []), errors: searchResult.errors });
+}
+
+function mapUpsertedRows(rows: unknown[]) {
+  return rows.map((row) => {
+    const record = row as { id?: string; nombre_completo?: string; fuente_url?: string };
+    return {
+      id: record.id,
+      fullName: record.nombre_completo,
+      sourceUrl: record.fuente_url,
+    };
+  });
 }

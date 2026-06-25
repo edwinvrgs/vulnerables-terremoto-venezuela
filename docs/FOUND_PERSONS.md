@@ -6,17 +6,20 @@ Módulo mínimo para alimentar y publicar una lista de personas encontradas/loca
 
 La tabla `personas_encontradas` mantiene solo lo necesario para búsqueda humana:
 
-- `nombre_completo`
-- `informacion_relevante`
-- `fuente_url`
+- `fullName`
+- `relevantInfo`
+- `sourceUrl`
 
-Además conserva campos técnicos (`id`, `hash_fuente`, `raw`, `created_at`, `updated_at`) para dedupe y trazabilidad interna.
+
+> Nota técnica: el código, payloads JSON y archivos de auditoría usan propiedades en inglés (`fullName`, `relevantInfo`, `sourceUrl`, `sourceHash`). Las columnas/RPC SQL existentes pueden permanecer en español y se mapean en el borde de base de datos.
+
+Además conserva campos técnicos (`id`, `sourceHash`, `raw`, `created_at`, `updated_at`) para dedupe y trazabilidad interna.
 
 ## Flujo
 
 1. Una fuente pública se detecta por búsqueda social/web u OCR.
 2. El provider extrae nombre, contexto relevante y URL original.
-3. `POST /api/found-persons/search` hace upsert en `personas_encontradas` usando `hash_fuente`.
+3. `POST /api/found-persons/search` hace upsert en `personas_encontradas` usando `sourceHash`.
 4. `/encontrados` muestra la lista pública desde `personas_encontradas_publicas()`.
 
 ## Proveedores
@@ -71,7 +74,7 @@ Para subir al bot después de revisar el archivo:
 FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot --post-to-bot
 ```
 
-Los resultados sociales no se publican si no tienen un nombre extraído por patrón claro. En particular, el parser no debe usar el título/caption completo como fallback de `nombre_completo`, porque eso produce falsos positivos como “con vida” o “entre los escombros”.
+Los resultados sociales no se publican si no tienen un nombre extraído por patrón claro. En particular, el parser no debe usar el título/caption completo como fallback de `fullName`, porque eso produce falsos positivos como “con vida” o “entre los escombros”.
 
 Para ahorrar créditos, SocialCrawl está desactivado por defecto (`queryLimit=0`). Esto hace que la actualización normal use solo la fuente OCR/GitHub. Para auditar redes sociales manualmente, correr una búsqueda pequeña:
 

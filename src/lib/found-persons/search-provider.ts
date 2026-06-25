@@ -6,7 +6,7 @@ import type { FoundPersonCandidate } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
 
 export type SearchCandidateInput = FoundPersonCandidate & {
-  hash_fuente: string;
+  sourceHash: string;
   raw?: Record<string, unknown>;
 };
 
@@ -119,18 +119,18 @@ function extractItems(data: unknown): unknown[] {
 }
 
 function toCandidate(source: CandidateSource): SearchCandidateInput | RejectedSearchCandidate {
-  const fuente_url = canonicalizeSourceUrl(source.url);
-  const informacion_relevante = [source.title, source.text].filter(Boolean).join(". ").slice(0, 5000) || null;
-  const nombre_completo = extractFoundPerson(informacion_relevante ?? "").nombre_completo;
+  const sourceUrl = canonicalizeSourceUrl(source.url);
+  const relevantInfo = [source.title, source.text].filter(Boolean).join(". ").slice(0, 5000) || null;
+  const fullName = extractFoundPerson(relevantInfo ?? "").fullName;
 
-  if (!nombre_completo) return reject(source, "no_name_detected");
-  if (!looksLikePersonName(nombre_completo)) return reject(source, "invalid_name_shape");
+  if (!fullName) return reject(source, "no_name_detected");
+  if (!looksLikePersonName(fullName)) return reject(source, "invalid_name_shape");
 
   return {
-    nombre_completo,
-    informacion_relevante,
-    fuente_url,
-    hash_fuente: hashSource(`${fuente_url}:${nombre_completo}`),
+    fullName,
+    relevantInfo,
+    sourceUrl,
+    sourceHash: hashSource(`${sourceUrl}:${fullName}`),
     raw: {
       provider: source.provider,
       query: source.query,
@@ -224,7 +224,7 @@ export async function searchFoundPersonCandidates(queryLimit = 0): Promise<Searc
 
   const byHash = new Map<string, SearchCandidateInput>();
   for (const candidate of [...social.candidates, ...githubOcr.candidates]) {
-    byHash.set(candidate.hash_fuente, candidate);
+    byHash.set(candidate.sourceHash, candidate);
   }
 
   return {

@@ -44,13 +44,13 @@ const NON_NAME_WORDS = new Set([
 
 export function extractFoundPerson(text: string) {
   const normalized = text.replace(/\s+/g, " ").trim();
-  const nombre_completo = NAME_PATTERNS.map((pattern) => normalized.match(pattern)?.[1])
+  const fullName = NAME_PATTERNS.map((pattern) => normalized.match(pattern)?.[1])
     .map((name) => name ? trimContextWords(name) : null)
     .find((name) => Boolean(name && looksLikePersonName(name)))
     ?.replace(/[.,;:]+$/, "")
     .trim() ?? null;
 
-  return { nombre_completo };
+  return { fullName };
 }
 
 export function looksLikePersonName(value: string) {

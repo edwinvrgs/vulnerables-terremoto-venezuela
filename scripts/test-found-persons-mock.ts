@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { searchFoundPersonCandidates } from "../src/lib/found-persons/search-provider";
 import { upsertFoundPersonCandidates } from "../src/lib/found-persons/ingest";
 
@@ -50,22 +51,22 @@ async function main() {
 
   const socialCandidate = result.candidates.find((candidate) => candidate.raw?.provider === "socialcrawl");
   assert.ok(socialCandidate);
-  assert.equal(socialCandidate.nombre_completo, "Maria Perez");
-  assert.equal(socialCandidate.fuente_url, "https://www.tiktok.com/@rescate/video/123?utm_source=test");
-  assert.match(socialCandidate.informacion_relevante ?? "", /La Carlota/);
+  assert.equal(socialCandidate.fullName, "Maria Perez");
+  assert.equal(socialCandidate.sourceUrl, "https://www.tiktok.com/@rescate/video/123?utm_source=test");
+  assert.match(socialCandidate.relevantInfo ?? "", /La Carlota/);
 
   const ocrCandidates = result.candidates.filter((candidate) => candidate.raw?.provider === "github_ocr");
   assert.equal(ocrCandidates.length, 2);
-  assert.ok(ocrCandidates.some((candidate) => candidate.nombre_completo === "Lander Sebastián"));
-  assert.ok(ocrCandidates.some((candidate) => candidate.nombre_completo === "Padilla Rodoski"));
-  assert.ok(ocrCandidates.every((candidate) => candidate.fuente_url.includes("github.com/ecrespo/OCR-data_Terremoto_Venezuela_24062026/blob/8d503853f07f0adab9ffa08e8dd513abe699353d/")));
+  assert.ok(ocrCandidates.some((candidate) => candidate.fullName === "Lander Sebastián"));
+  assert.ok(ocrCandidates.some((candidate) => candidate.fullName === "Padilla Rodoski"));
+  assert.ok(ocrCandidates.every((candidate) => candidate.sourceUrl.includes("github.com/ecrespo/OCR-data_Terremoto_Venezuela_24062026/blob/8d503853f07f0adab9ffa08e8dd513abe699353d/")));
 
   const calls: unknown[] = [];
   const mockSupabase = {
     from(table: "personas_encontradas") {
       calls.push({ step: "from", table });
       return {
-        upsert(rows: typeof result.candidates, options: { onConflict: string; ignoreDuplicates: boolean }) {
+        upsert(rows: Array<{ nombre_completo: string; fuente_url: string }>, options: { onConflict: string; ignoreDuplicates: boolean }) {
           calls.push({ step: "upsert", rows, options });
           return {
             async select(columns: string) {
@@ -81,7 +82,7 @@ async function main() {
     },
   };
 
-  const upsertResult = await upsertFoundPersonCandidates(mockSupabase, result.candidates);
+  const upsertResult = await upsertFoundPersonCandidates(mockSupabase as unknown as SupabaseClient, result.candidates);
   assert.equal(upsertResult.error, null);
   assert.equal(upsertResult.data?.length, 3);
   assert.deepEqual(calls[0], { step: "from", table: "personas_encontradas" });
@@ -89,11 +90,12 @@ async function main() {
   assert.equal((calls[2] as { columns: string }).columns, "id,nombre_completo,fuente_url");
 
   globalThis.fetch = originalFetch;
+  const firstRow = upsertResult.data?.[0] as { id: string; fuente_url: string; nombre_completo: string } | undefined;
   console.log(JSON.stringify({
     ok: true,
     candidates: result.candidates.length,
     insertedRows: upsertResult.data?.length ?? 0,
-    sample: upsertResult.data?.[0],
+    sample: firstRow ? { id: firstRow.id, sourceUrl: firstRow.fuente_url, fullName: firstRow.nombre_completo } : null,
   }, null, 2));
 }
 

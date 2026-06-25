@@ -38,22 +38,22 @@ function parseArgs(): Args {
 }
 
 function normalizeCandidate(candidate: SearchCandidateInput) {
-  const nombre_completo = candidate.nombre_completo.replace(/\s+/g, " ").trim();
-  const informacion_relevante = candidate.informacion_relevante?.slice(0, 5000) ?? null;
+  const fullName = candidate.fullName.replace(/\s+/g, " ").trim();
+  const relevantInfo = candidate.relevantInfo?.slice(0, 5000) ?? null;
   const reasons: string[] = [];
 
-  if (nombre_completo.length < 2) reasons.push("name_too_short");
-  if (nombre_completo.length > 200) reasons.push("name_too_long");
-  if (!/^https?:\/\//i.test(candidate.fuente_url)) reasons.push("invalid_source_url");
+  if (fullName.length < 2) reasons.push("name_too_short");
+  if (fullName.length > 200) reasons.push("name_too_long");
+  if (!/^https?:\/\//i.test(candidate.sourceUrl)) reasons.push("invalid_source_url");
 
   return {
     accepted: reasons.length === 0,
     reasons,
     person: {
-      nombre_completo,
-      informacion_relevante,
-      fuente_url: candidate.fuente_url,
-      hash_fuente: candidate.hash_fuente,
+      fullName,
+      relevantInfo,
+      sourceUrl: candidate.sourceUrl,
+      sourceHash: candidate.sourceHash,
       raw: candidate.raw ?? {},
     },
   };

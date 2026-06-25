@@ -77,17 +77,17 @@ function rowToCandidate(path: string, row: MarkdownRow): SearchCandidateInput | 
   const name = firstMatching(row.cells, [/nombre/, /apellidos/]);
   if (!name || /^\*?\(?en blanco\)?\*?$/i.test(name)) return null;
 
-  const fuente_url = `${GITHUB_BLOB_BASE}/${path}#L${row.lineNumber}`;
-  const informacion_relevante = Object.entries(row.cells)
+  const sourceUrl = `${GITHUB_BLOB_BASE}/${path}#L${row.lineNumber}`;
+  const relevantInfo = Object.entries(row.cells)
     .filter(([, value]) => value && value !== "—")
     .map(([key, value]) => `${key}: ${value}`)
     .join(" · ");
 
   return {
-    nombre_completo: name.replace(/\s*\(\?\)\s*/g, "").trim(),
-    informacion_relevante: `${row.title}${informacion_relevante ? ` · ${informacion_relevante}` : ""}`.slice(0, 5000),
-    fuente_url,
-    hash_fuente: createHash("sha256").update(`github-ocr:${OCR_REF}:${path}:${row.lineNumber}:${name}`).digest("hex"),
+    fullName: name.replace(/\s*\(\?\)\s*/g, "").trim(),
+    relevantInfo: `${row.title}${relevantInfo ? ` · ${relevantInfo}` : ""}`.slice(0, 5000),
+    sourceUrl,
+    sourceHash: createHash("sha256").update(`github-ocr:${OCR_REF}:${path}:${row.lineNumber}:${name}`).digest("hex"),
     raw: { provider: "github_ocr", repo: OCR_REPO, ref: OCR_REF, path, line: row.lineNumber },
   };
 }

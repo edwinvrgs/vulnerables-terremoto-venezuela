@@ -22,11 +22,11 @@ export function PublicFoundPersonsTable({ persons }: { persons: PublicFoundPerso
           </thead>
           <tbody className="divide-y divide-slate-100">
             {persons.map((person) => (
-              <tr key={`${person.fuente_url}-${person.nombre_completo}`}>
-                <td className="px-4 py-3 font-semibold text-slate-900">{person.nombre_completo}</td>
-                <td className="max-w-2xl px-4 py-3 text-slate-600">{person.informacion_relevante ?? "—"}</td>
+              <tr key={`${person.sourceUrl}-${person.fullName}`}>
+                <td className="px-4 py-3 font-semibold text-slate-900">{person.fullName}</td>
+                <td className="max-w-2xl px-4 py-3 text-slate-600">{person.relevantInfo ?? "—"}</td>
                 <td className="px-4 py-3">
-                  <a className="font-semibold text-brand-700 hover:text-brand-900" href={person.fuente_url} target="_blank" rel="noreferrer">
+                  <a className="font-semibold text-brand-700 hover:text-brand-900" href={person.sourceUrl} target="_blank" rel="noreferrer">
                     Abrir fuente
                   </a>
                 </td>
