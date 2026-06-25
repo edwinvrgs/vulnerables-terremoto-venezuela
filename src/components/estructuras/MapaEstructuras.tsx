@@ -125,15 +125,41 @@ function LocateButton({
   );
 }
 
+// Pan to the selected report (clic en una tarjeta o en otro marker) sin cambiar
+// el zoom bruscamente, para mantener la continuidad espacial.
+function PanToSelected({ punto }: { punto: Estructura | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!punto || punto.lat == null || punto.lng == null) return;
+    map.panTo([punto.lat, punto.lng], { animate: true, duration: 0.5 });
+  }, [punto, map]);
+  return null;
+}
+
+// Leaflet renders blank when its container was display:none at mount (mobile
+// Mapa/Lista toggle). Recompute size whenever the map becomes visible.
+function InvalidateOnShow({ active }: { active: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (active) {
+      const t = setTimeout(() => map.invalidateSize(), 60);
+      return () => clearTimeout(t);
+    }
+  }, [active, map]);
+  return null;
+}
+
 /* ----------------------------------------------------------------- the map */
 export default function MapaEstructuras({
   estructuras,
   selectedId,
   onSelect,
+  active = true,
 }: {
   estructuras: Estructura[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  active?: boolean;
 }) {
   const conPunto = useMemo(
     () =>
@@ -145,13 +171,13 @@ export default function MapaEstructuras({
   const [userPos, setUserPos] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
 
   return (
-    <div className="relative">
+    <div className="relative h-full w-full">
       <MapContainer
         center={[CENTRO_VENEZUELA.lat, CENTRO_VENEZUELA.lng]}
         zoom={6}
-        scrollWheelZoom={false}
+        scrollWheelZoom
         zoomControl={false}
-        className="z-0 h-[420px] w-full rounded-2xl border border-slate-200 sm:h-[520px]"
+        className="z-0 h-full w-full"
       >
         <TileLayer
           attribution="&copy; colaboradores de OpenStreetMap"
@@ -159,7 +185,9 @@ export default function MapaEstructuras({
         />
         <ZoomControl position="bottomright" />
         <ScaleControl position="bottomleft" imperial={false} />
+        <InvalidateOnShow active={active} />
         <FitToMarkers puntos={conPunto} />
+        <PanToSelected punto={conPunto.find((p) => p.id === selectedId) ?? null} />
 
         {conPunto.map((e) => {
           const { color } = severidadMeta(e.severidad);
