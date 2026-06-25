@@ -416,6 +416,18 @@ $$;
 GRANT EXECUTE ON FUNCTION estadisticas_publicas() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION mapa_agregado()         TO anon, authenticated;
 
+-- Lightweight dedup check for the registration form. Returns TRUE if a caso
+-- already exists for this cédula. SECURITY DEFINER since anon can't read casos.
+CREATE OR REPLACE FUNCTION existe_cedula(p_cedula TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM casos
+    WHERE cedula IS NOT NULL AND upper(cedula) = upper(p_cedula)
+  );
+$$;
+GRANT EXECUTE ON FUNCTION existe_cedula(TEXT) TO anon, authenticated;
+
 -- ============================================================================
 -- End of setup.
 -- ============================================================================

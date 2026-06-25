@@ -40,24 +40,11 @@ function multiSelect(opts: readonly Option[]) {
   return z.array(z.string().refine((v) => allowed.includes(v)));
 }
 
-/** Optional integer coming from a possibly-empty text/number input. */
-const optionalInt = (max = 1_000_000) =>
-  z
-    .preprocess(
-      (v) => (v === "" || v == null ? undefined : v),
-      z.coerce.number().int().min(0).max(max),
-    )
-    .optional();
-
-/** Optional float (used for GPS coordinates / accuracy). */
-const optionalFloat = z
-  .preprocess(
-    (v) => (v === "" || v == null ? undefined : v),
-    z.coerce.number(),
-  )
-  .optional();
-
-const count = z.coerce.number().int().min(0);
+// Numeric fields are always fed real numbers — counts via the NumberField's
+// setValueAs, the damage % via a range slider, and GPS coords via setValue —
+// so we use concrete number schemas (no z.coerce/z.preprocess, which would
+// widen the Zod *input* type to `unknown` and fight react-hook-form's typing).
+const count = z.number().int().min(0);
 
 const cedulaRegex = /^[VE]-?\d{5,9}$/i;
 
@@ -210,9 +197,9 @@ export const ubicacionSchema = z.object({
   parroquia: z.string().optional(),
   sector: z.string().optional(),
   direccion: z.string().optional(),
-  lat: optionalFloat,
-  lng: optionalFloat,
-  precision_gps: optionalFloat,
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  precision_gps: z.number().optional(),
   origen_ubicacion: z.enum(["gps", "geocodificada", "manual"]).optional(),
 });
 
@@ -225,7 +212,7 @@ export const situacionSchema = z
     donde_esta: requiredSelect(DONDE_ESTA),
     nombre_refugio: z.string().optional(),
     condicion_vivienda: requiredSelect(CONDICION_VIVIENDA),
-    pct_dano: optionalInt(100),
+    pct_dano: z.number().int().min(0).max(100).optional(),
     dias_comida: requiredSelect(DIAS_RESTANTES),
     tiene_ropa: z.boolean(),
     tiene_agua: z.boolean(),
