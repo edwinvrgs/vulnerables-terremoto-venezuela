@@ -15,7 +15,7 @@ Three surfaces:
 |---|---|---|---|
 | `/` | Public | None — landing, **zero PII**, aggregate stats/map only | Built |
 | `/registro` | Victims / volunteers | None — multi-step form, offline-capable | Built |
-| `/dashboard` | Aid coordinators | Supabase Auth (admin-approved) | Not built yet |
+| `/dashboard` | Aid coordinators | Public request page; approved coordinators see cases | Built MVP |
 
 ## Stack (as built)
 
@@ -43,10 +43,12 @@ npx tsc --noEmit # typecheck only
 
 **Two Supabase clients, used deliberately** (`src/lib/supabase/`):
 - `public.ts` — **cookieless** client for public aggregate reads. The landing page (`/`) uses it so it can stay ISR-cached (`export const revalidate = 60`), shielding the DB during traffic spikes. Use only for data anyone may read.
-- `server.ts` — cookie-based client (async, `await cookies()`) for authenticated server work (the future dashboard).
+- `server.ts` — cookie-based client (async, `await cookies()`) for authenticated dashboard/server work.
 - `client.ts` — browser client for the registration form's anon inserts.
 
 **Public landing reads only aggregates.** RLS blocks anon from selecting `casos`, so `/` calls two `SECURITY DEFINER` RPCs that return zero-PII data: `estadisticas_publicas()` (counters + chart distributions) and `mapa_agregado()` (points by sector, coordinates coarsened to ~1 km). See `src/lib/stats.ts`. Don't make the landing query rows directly.
+
+**Coordinator dashboard access.** `/dashboard` is visible to everyone for access requests and magic-link login, but case data is gated twice: server routes check `es_coordinador_aprobado()` and RLS only allows victim-row SELECT/UPDATE when the authenticated user has an active row in `coordinadores_aprobados` (matched by `user_id` or email). Do not loosen policies back to generic `authenticated`.
 
 **Anon submission generates its own UUIDs.** Because anon can INSERT but not SELECT, `.insert().select()` can't return the new id. `src/lib/submit.ts` generates `casos.id` / `personas_grupo.id` client-side (`crypto.randomUUID()`) so child rows can reference them with no round-trip. Case number (`VEN-YYYY-XXXXXXXX`) is likewise client-side.
 

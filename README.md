@@ -13,7 +13,7 @@ Mobile-first web app to coordinate earthquake disaster relief in Venezuela. It l
 | `/` | Public | None — aggregate stats + map only, zero PII | Live |
 | `/registro` | Victims / volunteers | None — multi-step form, offline-capable | Live |
 | `/actualizar` | Victims | None — cédula + case number as capability token | Live |
-| `/dashboard` | Aid coordinators | Supabase Auth (admin-approved) | Not built yet |
+| `/dashboard` | Aid coordinators | Public request page; approved coordinators see cases | Built MVP |
 
 ---
 
@@ -86,6 +86,7 @@ src/
       actualizar/       # Victim self-update (POST=lookup, PATCH=save)
       cron/retention/   # Weekly data-retention job
     actualizar/         # /actualizar page
+    dashboard/          # /dashboard public access + coordinator triage
     registro/           # /registro page
     page.tsx            # / landing page (ISR, revalidate=60)
   components/
@@ -105,7 +106,7 @@ src/
     submit.ts           # enviarReporte: online→API route, offline→queue
     supabase/
       client.ts         # Browser client (anon inserts)
-      server.ts         # Cookie-based SSR client (future auth)
+      server.ts         # Cookie-based SSR client (dashboard/auth)
       public.ts         # Cookieless client (ISR-cached public reads)
       database.types.ts # Type placeholder — replace with generated types (see below)
 supabase/
@@ -136,6 +137,8 @@ docs/
 **Geocoding** goes through `/api/geocode` (server-side proxy) to satisfy Nominatim's User-Agent requirement and avoid the provider URL leaking into the browser bundle.
 
 **Victim self-update** uses capability-style auth: knowing cédula + case number is sufficient to update the record. Handled by `SECURITY DEFINER` RPCs (`obtener_caso_propio`, `actualizar_caso`) — anon never touches `casos` directly.
+
+**Coordinator dashboard** is public at `/dashboard` for access requests and magic-link login. Raw victim data is available only to authenticated users with an active row in `coordinadores_aprobados`; RLS uses `es_coordinador_aprobado()` so a generic authenticated session is not enough.
 
 ---
 
