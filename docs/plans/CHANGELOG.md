@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project. Dates are in YYYY-MM-DD format.
+
+---
+
+## [Release v0.1.0]
+
+### Added
+- `obtener_caso_propio` SQL RPC now returns the `personas` array (group members with full medical sub-objects, shaped to match `personaSchema`)
+- `actualizar_caso` SQL RPC now accepts a `personas` key and replaces group members atomically (DELETE + re-INSERT loop with conditions)
+- `actualizarSchema` gains a `grupo: grupoSchema` field so group members are part of the self-update form
+- `ActualizarForm` pre-populates group cards from loaded case data and sends `personas` in the PATCH payload
+- `<PasoGrupo />` rendered inside the edit phase of `/actualizar` — users can add, edit, and remove group members just like in the registration wizard
+
+---
+
+## 2026-06-25 — Pre-launch hardening + UX fixes
+
+### Added
+- **Abuse / spam protection** — Cloudflare Turnstile CAPTCHA on the last step of the registration wizard. All submissions now go through `POST /api/submit`, which verifies the token server-side before inserting into Supabase. CAPTCHA check is skipped automatically when `TURNSTILE_SECRET_KEY` is absent (dev mode). New env vars: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`.
+- **Victim self-update** — `/actualizar` page backed by two `SECURITY DEFINER` RPCs (`obtener_caso_propio`, `actualizar_caso`). Capability-style auth: cédula + case number unlocks the record without requiring an account. Link on confirmation screen and on landing page hero.
+- **Geocoding proxy** — `GET /api/geocode` server-side proxy adds required Nominatim `User-Agent` header and caches responses for 1 hour. `src/lib/geocoding.ts` now calls the proxy instead of Nominatim directly (ToS compliance, keeps provider URL out of the browser bundle).
+- **Data retention** — `ejecutar_retencion()` SQL function anonymizes PII (name, cédula, phone) after 180 days and hard-deletes rows after 365. Triggered via `GET /api/cron/retention` (Bearer auth) on a weekly Vercel cron (Sunday 03:00). `anonimizado_en` column added to `casos`. New env var: `CRON_SECRET`. Vercel cron currently disabled (`vercel.json.demo`) until launch.
+- **Observability** — `@sentry/nextjs` wired up (`sentry.{client,server,edge}.config.ts` + `instrumentation.ts` + `withSentryConfig` in `next.config.ts`). Enabled in production only. New env vars: `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`.
+- **DB types placeholder** — `src/lib/supabase/database.types.ts` created; `<Database>` generic wired in all three Supabase clients. Replace with generated types via: `npx supabase login && npx supabase gen types typescript --project-id kukibbonbqqqyxvglqdn > src/lib/supabase/database.types.ts`
+- **"Actualizar mi reporte" CTA** on the landing page hero section.
+- **Footer email** (`jesusareyesv.ve@gmail.com`) so users can report issues.
+
+### Changed
+- **Group count fields removed from the registration form** — `num_ninos`, `num_adultos`, `num_ancianos`, `num_discapacidad` are no longer manual inputs. They are derived automatically from `personas[].fecha_nacimiento` via `grupoEtario()` in `calcularCuentasGrupo()`. Live composition summary shown in `PasoGrupo`; same calculation shown in `PasoResumen`.
+- **`ActualizarForm` rewritten** to reuse the same registration form primitives (`FormProvider`, `PasoSituacion`, `TextField` from `fields.tsx`) instead of custom plain-HTML inputs. `actualizarSchema` wraps `situacionSchema` so `PasoSituacion` works directly via `useFormContext`.
+- Submission path (`src/lib/submit.ts`) now calls `POST /api/submit` when online instead of inserting into Supabase directly from the browser.
+
+---
+
+## 2026-06-25 — Foundation (initial build)
+
+### Added
+- **Project docs** — `docs/REQUIREMENTS.md` (functional spec), `docs/TECH_STACK.md` (technical plan), `docs/plans/STATUS.md` (living roadmap).
+- **Stack** — Next.js 16 (App Router, Turbopack, `src/`), React 19, TypeScript, Tailwind v4 (CSS-first config, no `tailwind.config`), Supabase (`@supabase/ssr` + `@supabase/supabase-js`), React Hook Form + Zod v4, react-leaflet v5 + OpenStreetMap, `qrcode` (server-rendered SVG), ESLint 9 flat config.
+- **Database schema** (`supabase/schema.sql`) — tables `casos`, `personas_grupo`, `condiciones_medicas`, `historial_estado`, `solicitudes_coordinador`; RLS (anon: INSERT only, authenticated: full); priority score via `BEFORE` trigger; public `SECURITY DEFINER` RPCs: `estadisticas_publicas()`, `mapa_agregado()`, `existe_cedula()`.
+- **Three Supabase clients** in `src/lib/supabase/`: `client.ts` (browser, anon inserts), `server.ts` (cookie-based SSR, future auth), `public.ts` (cookieless, ISR-cached public reads).
+- **Constants** (`src/lib/constants.ts`) — canonical option sets (Spanish slugs) kept in sync with `schema.sql` enum values.
+- **Venezuela geo data** (`src/data/venezuela.ts`) — estado → municipio dataset (24 estados, 335 municipios).
+- **Helpers** — `src/lib/age.ts` (`calcularEdad`, `grupoEtario`), `src/lib/geocoding.ts` (Nominatim forward + reverse), `src/lib/case.ts` (case number generator `VEN-YYYY-XXXXXXXX`).
+- **Zod schemas** (`src/lib/schemas.ts`) — `victimaSchema`, `ubicacionSchema`, `situacionSchema`, `personaSchema`/`grupoSchema`, `registroSchema`; shared between client and server.
+- **Offline support (Phase 1)** — `src/lib/draft.ts` (localStorage autosave of in-progress form), `src/lib/submit.ts` (pending-submission queue flushed on the `online` event).
+- **Public landing page** (`/`) — hero + CTA, counters, aggregated Leaflet map (coordinates coarsened to ~1 km), hand-rolled bar charts (housing / food days / needs), share section (copy link, Web Share API, server-rendered QR). ISR `revalidate = 60`.
+- **Registration wizard** (`/registro`) — 6-step wizard: reporter → primary victim → location → situation → group → review/confirm. Accessible field primitives (44 px tap targets, Spanish errors). Conditional injury + chronic-condition sub-forms. Location via GPS, geocoding, and map tap. Cédula soft-duplicate check. Confirmation screen with case number + QR.
+- **`CLAUDE.md`** — AI assistant guidance file for the repo (architecture notes, conventions, deviations from the tech stack doc).
