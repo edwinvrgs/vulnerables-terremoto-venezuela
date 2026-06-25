@@ -51,6 +51,12 @@ export default async function Home() {
           </span>
           <nav className="flex items-center gap-2">
             <Link
+              href="/dashboard"
+              className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Casos activos
+            </Link>
+            <Link
               href="/estructuras"
               className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
             >
@@ -97,6 +103,12 @@ export default async function Home() {
               >
                 Compartir el formulario
               </a>
+              <Link
+                href="/dashboard"
+                className="w-full rounded-xl border border-slate-300 px-6 py-3 text-center text-base font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto"
+              >
+                Acceso coordinadores
+              </Link>
             </div>
           </div>
         </section>

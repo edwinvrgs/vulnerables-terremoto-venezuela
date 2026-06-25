@@ -17,8 +17,8 @@ production database.
 - Env via `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (new `sb_publishable_…` key format). `.env.example` committed; `.env.local` gitignored. Deployed to Vercel with the same vars + `NEXT_PUBLIC_SITE_URL`.
 
 ### Database (`supabase/schema.sql`, applied to prod)
-- Tables: `casos`, `personas_grupo`, `condiciones_medicas`, `historial_estado`, `solicitudes_coordinador` (+ indexes).
-- RLS + explicit grants: anon can **INSERT** submissions but never read/update; coordinators (authenticated) get full access.
+- Tables: `casos`, `personas_grupo`, `condiciones_medicas`, `historial_estado`, `solicitudes_coordinador`, `coordinadores_aprobados` (+ indexes).
+- RLS + explicit grants: anon can **INSERT** submissions but never read/update; only approved coordinators (`es_coordinador_aprobado()`) can read/update victim data.
 - Priority score: single recompute path — `BEFORE` trigger on `casos` recomputes from row fields + group + medical; child tables "touch" the caso. The recompute / touch / history functions are `SECURITY DEFINER` so the anon submission path works without exposing data.
 - Public RPCs (zero PII, `SECURITY DEFINER`): `estadisticas_publicas()`, `mapa_agregado()`, `existe_cedula()`.
 
@@ -49,13 +49,9 @@ production database.
 
 ## 🔲 Remaining
 
-### 1. Coordinator Dashboard (`/dashboard`) — the entire third surface, not started
-Largest remaining body of work. Per `docs/REQUIREMENTS.md §7`:
-- **Auth**: Supabase Auth (email magic link); `proxy.ts` (Next 16's renamed middleware) to protect `/dashboard/*`; server-side session handling via the cookie client.
-- **Access requests**: form that writes to `solicitudes_coordinador` (table exists); super-admin approves manually via the Supabase dashboard for now.
-- **Case list / triage**: table/cards with priority score; filter (estado, municipio, urgency, needs, medical flag, days-since, status); sort; search (cédula / name / case number); quick actions (assign, change status, add note).
-- **Map view**: pins colored by priority, clustering, click→side panel, layer toggles.
-- **Case detail**: full data (read-only + edit), status-history log, internal notes, status workflow (`pendiente → … → cerrado/duplicado`).
+### 1. Coordinator Dashboard polish
+- Add dedicated full-page case detail route if the side panel becomes too dense.
+- Add map clustering at low zoom and additional layer toggles.
 - **Exports**: CSV and GeoJSON; anonymized export for NGOs.
 - **Admin (super-admin)**: create/revoke coordinators, merge duplicates, system stats.
 
@@ -83,4 +79,4 @@ Photo/damage uploads, WhatsApp/SMS confirmations, multilingual (Wayuunaiki/Pemó
 ---
 
 ## Suggested next step
-Build the **coordinator dashboard** (auth + triage list first, then map + case detail). Pair it with the **abuse-protection** item before announcing the form publicly — those two together make the platform usable *and* safe for a real launch.
+Run a full accessibility/performance pass on `/dashboard`, then add exports and super-admin controls.
