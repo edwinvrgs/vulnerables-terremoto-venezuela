@@ -40,11 +40,10 @@ function multiSelect(opts: readonly Option[]) {
   return z.array(z.string().refine((v) => allowed.includes(v)));
 }
 
-// Numeric fields are always fed real numbers — counts via the NumberField's
-// setValueAs, the damage % via a range slider, and GPS coords via setValue —
-// so we use concrete number schemas (no z.coerce/z.preprocess, which would
-// widen the Zod *input* type to `unknown` and fight react-hook-form's typing).
-const count = z.number().int().min(0);
+// Numeric fields are always fed real numbers — damage % via a range slider and
+// GPS coords via setValue — so we use concrete number schemas (no z.coerce/
+// z.preprocess, which would widen the Zod *input* type to `unknown` and fight
+// react-hook-form's typing).
 
 const cedulaRegex = /^[VE]-?\d{5,9}$/i;
 
@@ -252,10 +251,6 @@ export const personaSchema = z
 export type Persona = z.infer<typeof personaSchema>;
 
 export const grupoSchema = z.object({
-  num_ninos: count,
-  num_adultos: count,
-  num_ancianos: count,
-  num_discapacidad: count,
   personas: z.array(personaSchema),
 });
 
@@ -300,6 +295,35 @@ export const emptyPersona: Persona = {
   recibio_atencion: false,
   tiene_condicion_cronica: false,
   medica: { ...emptyMedica },
+};
+
+/* -------------------------------------------------------------------------- */
+/* Self-update form (re-uses situacionSchema for field-name compatibility)   */
+/* -------------------------------------------------------------------------- */
+
+export const actualizarSchema = z.object({
+  telefono: telefonoOptional,
+  telefono2: telefonoOptional,
+  situacion: situacionSchema,
+});
+
+export type ActualizarData = z.infer<typeof actualizarSchema>;
+
+export const defaultActualizar: ActualizarData = {
+  telefono: "",
+  telefono2: "",
+  situacion: {
+    donde_esta: "",
+    nombre_refugio: "",
+    condicion_vivienda: "",
+    pct_dano: undefined,
+    dias_comida: "",
+    tiene_ropa: false,
+    tiene_agua: false,
+    tiene_electricidad: false,
+    necesidades: [],
+    notas: "",
+  },
 };
 
 export const defaultRegistro: RegistroForm = {
@@ -347,10 +371,6 @@ export const defaultRegistro: RegistroForm = {
     notas: "",
   },
   grupo: {
-    num_ninos: 0,
-    num_adultos: 0,
-    num_ancianos: 0,
-    num_discapacidad: 0,
     personas: [],
   },
 };

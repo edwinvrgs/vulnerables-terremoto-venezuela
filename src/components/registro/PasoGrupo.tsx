@@ -1,16 +1,16 @@
 "use client";
 
+import { useMemo } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import {
-  NumberField,
   RadioCards,
   TextField,
   ToggleField,
 } from "@/components/form/fields";
 import { BloqueMedico } from "./BloqueMedico";
 import { RELACION, SEVERIDAD_LESION } from "@/lib/constants";
-import { emptyPersona } from "@/lib/schemas";
-import { calcularEdad } from "@/lib/age";
+import { emptyPersona, type RegistroForm } from "@/lib/schemas";
+import { calcularEdad, grupoEtario } from "@/lib/age";
 
 function PersonaCard({
   index,
@@ -90,29 +90,27 @@ function PersonaCard({
 }
 
 export function PasoGrupo() {
-  const { control } = useFormContext();
+  const { control } = useFormContext<RegistroForm>();
   const { fields, append, remove } = useFieldArray({
     control,
     name: "grupo.personas",
   });
+  const personas = useWatch({ control, name: "grupo.personas" });
+
+  const cuentas = useMemo(() => {
+    let ninos = 0, adultos = 0, ancianos = 0, discapacidad = 0;
+    for (const p of personas ?? []) {
+      const e = grupoEtario(p.fecha_nacimiento);
+      if (e === "nino") ninos++;
+      else if (e === "anciano") ancianos++;
+      else adultos++;
+      if (p.tiene_discapacidad) discapacidad++;
+    }
+    return { ninos, adultos, ancianos, discapacidad };
+  }, [personas]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-800">
-          Resumen del grupo
-        </h3>
-        <p className="text-xs text-slate-500">
-          ¿Cuántas personas hay en el grupo además de la víctima principal?
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <NumberField name="grupo.num_ninos" label="Niños (0–17)" />
-          <NumberField name="grupo.num_adultos" label="Adultos (18–64)" />
-          <NumberField name="grupo.num_ancianos" label="Ancianos (65+)" />
-          <NumberField name="grupo.num_discapacidad" label="Con discapacidad" />
-        </div>
-      </div>
-
       <div className="space-y-4">
         <h3 className="text-sm font-semibold text-slate-800">
           Personas del grupo
@@ -133,6 +131,21 @@ export function PasoGrupo() {
         >
           + Agregar persona
         </button>
+
+        {fields.length > 0 && (
+          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+            <span className="font-semibold">Composición del grupo: </span>
+            {[
+              cuentas.ninos > 0 && `${cuentas.ninos} niño${cuentas.ninos > 1 ? "s" : ""}`,
+              cuentas.adultos > 0 && `${cuentas.adultos} adulto${cuentas.adultos > 1 ? "s" : ""}`,
+              cuentas.ancianos > 0 && `${cuentas.ancianos} anciano${cuentas.ancianos > 1 ? "s" : ""}`,
+              cuentas.discapacidad > 0 && `${cuentas.discapacidad} con discapacidad`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "—"}
+            <span className="ml-1 text-slate-400">(calculado por fecha de nacimiento)</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { generarNumeroCaso } from "@/lib/case-number";
+import { grupoEtario } from "@/lib/age";
 import type { Medica, RegistroForm } from "@/lib/schemas";
 
 /**
@@ -39,6 +40,18 @@ function medicaRow(m: Medica, owner: { caso_id?: string; persona_grupo_id?: stri
     recibe_tratamiento: m.recibe_tratamiento,
     lugar_tratamiento: orNull(m.lugar_tratamiento),
   };
+}
+
+function calcularCuentasGrupo(personas: RegistroForm["grupo"]["personas"]) {
+  let num_ninos = 0, num_adultos = 0, num_ancianos = 0, num_discapacidad = 0;
+  for (const p of personas) {
+    const etario = grupoEtario(p.fecha_nacimiento);
+    if (etario === "nino") num_ninos++;
+    else if (etario === "anciano") num_ancianos++;
+    else num_adultos++; // null (no birth date) → counted as adult
+    if (p.tiene_discapacidad) num_discapacidad++;
+  }
+  return { num_ninos, num_adultos, num_ancianos, num_discapacidad };
 }
 
 /** Map validated form data into the exact rows to insert. */
@@ -83,10 +96,7 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
     severidad_lesion: victima.esta_herido ? orNull(victima.severidad_lesion) : null,
     recibio_atencion: victima.esta_herido ? victima.recibio_atencion : null,
 
-    num_ninos: grupo.num_ninos,
-    num_adultos: grupo.num_adultos,
-    num_ancianos: grupo.num_ancianos,
-    num_discapacidad: grupo.num_discapacidad,
+    ...calcularCuentasGrupo(grupo.personas),
 
     es_voluntario: reporter.es_voluntario,
     nombre_voluntario: reporter.es_voluntario ? orNull(reporter.nombre_voluntario) : null,

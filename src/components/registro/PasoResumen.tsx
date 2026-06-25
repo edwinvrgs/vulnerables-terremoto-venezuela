@@ -1,9 +1,9 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import type { RegistroForm } from "@/lib/schemas";
-import { calcularEdad } from "@/lib/age";
+import { calcularEdad, grupoEtario } from "@/lib/age";
 import {
   CONDICION_VIVIENDA,
   DIAS_RESTANTES,
@@ -42,6 +42,18 @@ export function PasoResumen() {
   const necesidades = situacion.necesidades
     .map((n) => labelFor(NECESIDADES, n))
     .join(", ");
+
+  const cuentasGrupo = useMemo(() => {
+    let ninos = 0, adultos = 0, ancianos = 0, discapacidad = 0;
+    for (const p of grupo.personas) {
+      const e = grupoEtario(p.fecha_nacimiento);
+      if (e === "nino") ninos++;
+      else if (e === "anciano") ancianos++;
+      else adultos++;
+      if (p.tiene_discapacidad) discapacidad++;
+    }
+    return { ninos, adultos, ancianos, discapacidad };
+  }, [grupo.personas]);
 
   return (
     <div className="space-y-4">
@@ -115,10 +127,10 @@ export function PasoResumen() {
       </Bloque>
 
       <Bloque titulo="Grupo">
-        <Linea k="Niños" v={grupo.num_ninos || null} />
-        <Linea k="Adultos" v={grupo.num_adultos || null} />
-        <Linea k="Ancianos" v={grupo.num_ancianos || null} />
-        <Linea k="Con discapacidad" v={grupo.num_discapacidad || null} />
+        <Linea k="Niños (0–17)" v={cuentasGrupo.ninos || null} />
+        <Linea k="Adultos (18–64)" v={cuentasGrupo.adultos || null} />
+        <Linea k="Ancianos (65+)" v={cuentasGrupo.ancianos || null} />
+        <Linea k="Con discapacidad" v={cuentasGrupo.discapacidad || null} />
         <Linea
           k="Personas detalladas"
           v={grupo.personas.length || "Ninguna"}

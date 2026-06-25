@@ -75,9 +75,15 @@ export default async function Home() {
               >
                 Reportar una víctima
               </Link>
+              <Link
+                href="/actualizar"
+                className="w-full rounded-xl border border-brand-300 px-6 py-3 text-center text-base font-semibold text-brand-700 hover:bg-brand-50 sm:w-auto"
+              >
+                Actualizar mi reporte
+              </Link>
               <a
                 href="#compartir"
-                className="w-full rounded-xl border border-brand-300 px-6 py-3 text-center text-base font-semibold text-brand-700 hover:bg-brand-50 sm:w-auto"
+                className="w-full rounded-xl border border-slate-300 px-6 py-3 text-center text-base font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto"
               >
                 Compartir el formulario
               </a>
@@ -197,6 +203,15 @@ export default async function Home() {
           </p>
           <p className="mt-2">
             Plataforma de ayuda independiente · Hecho con y para la comunidad.
+          </p>
+          <p className="mt-2">
+            ¿Problemas o sugerencias?{" "}
+            <a
+              href="mailto:jesusareyesv.ve@gmail.com"
+              className="font-medium text-brand-700 hover:underline"
+            >
+              jesusareyesv.ve@gmail.com
+            </a>
           </p>
         </div>
       </footer>
