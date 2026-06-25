@@ -128,7 +128,11 @@ export default function EstructurasPage() {
         />
       </div>
 
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar por categoría">
+      <div className="flex items-center gap-2">
+        <span className="flex-none text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Tipo
+        </span>
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar por categoría">
         <button
           type="button"
           onClick={() => setCategoria("")}
@@ -165,9 +169,13 @@ export default function EstructurasPage() {
             </button>
           );
         })}
+        </div>
       </div>
 
       <div className="flex items-center gap-2">
+        <span className="flex-none text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Gravedad
+        </span>
         <div className="inline-flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label="Filtrar por gravedad">
           {SEVERIDADES.map((s) => {
             const activo = severidadMin === s.value;
