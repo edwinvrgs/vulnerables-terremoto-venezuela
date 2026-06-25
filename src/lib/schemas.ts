@@ -47,17 +47,22 @@ function multiSelect(opts: readonly Option[]) {
 
 const cedulaRegex = /^[VE]-?\d{5,9}$/i;
 
+/** Strip the optional dash and uppercase — always stored as "V12345678". */
+export function normalizeCedula(v: string): string {
+  return v.toUpperCase().replace(/-/g, "");
+}
+
 const cedulaRequired = z
   .string()
   .trim()
   .min(1, "La cédula es obligatoria")
-  .refine((v) => cedulaRegex.test(v), "Formato inválido. Ej: V-12345678");
+  .refine((v) => cedulaRegex.test(v), "Formato inválido. Ej: V12345678");
 
 const cedulaOptional = z
   .string()
   .trim()
   .optional()
-  .refine((v) => !v || cedulaRegex.test(v), "Formato inválido. Ej: V-12345678");
+  .refine((v) => !v || cedulaRegex.test(v), "Formato inválido. Ej: V12345678");
 
 const telefonoRequired = z
   .string()

@@ -257,7 +257,7 @@ export function ActualizarForm() {
           value={cedula}
           onChange={(e) => setCedula(e.target.value)}
           required
-          placeholder="V-12345678"
+          placeholder="V12345678"
           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 min-h-11 focus:border-brand-500"
         />
       </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient } from "@/lib/supabase/public";
+import { normalizeCedula } from "@/lib/schemas";
 
 /** POST — verify ownership and return current case fields. */
 export async function POST(req: NextRequest) {
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
 
   const supabase = createPublicClient();
   const { data, error } = await supabase.rpc("obtener_caso_propio", {
-    p_cedula: cedula,
+    p_cedula: normalizeCedula(cedula),
     p_numero_caso: numeroCaso,
   });
 
@@ -45,7 +46,7 @@ export async function PATCH(req: NextRequest) {
 
   const supabase = createPublicClient();
   const { data, error } = await supabase.rpc("actualizar_caso", {
-    p_cedula: cedula,
+    p_cedula: normalizeCedula(cedula),
     p_numero_caso: numeroCaso,
     p_updates: updates ?? {},
   });

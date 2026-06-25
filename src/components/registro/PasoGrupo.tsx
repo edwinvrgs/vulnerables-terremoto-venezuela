@@ -43,7 +43,7 @@ function PersonaCard({
         <TextField
           name={`${base}.cedula`}
           label="Cédula (opcional)"
-          placeholder="V-12345678"
+          placeholder="V12345678"
         />
         <TextField
           name={`${base}.fecha_nacimiento`}

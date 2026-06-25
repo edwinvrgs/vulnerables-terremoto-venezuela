@@ -6,6 +6,7 @@ import { RadioCards, TextField, ToggleField } from "@/components/form/fields";
 import { BloqueMedico } from "./BloqueMedico";
 import { SEVERIDAD_LESION, SEXO } from "@/lib/constants";
 import { existeCedula } from "@/lib/submit";
+import { normalizeCedula } from "@/lib/schemas";
 
 /** Soft, debounced duplicate notice (does not block submission). */
 function AvisoDuplicado() {
@@ -14,8 +15,9 @@ function AvisoDuplicado() {
   const [dup, setDup] = useState(false);
 
   useEffect(() => {
-    const c = (cedula ?? "").trim();
-    const valido = /^[VE]-?\d{5,9}$/i.test(c);
+    const raw = (cedula ?? "").trim();
+    const valido = /^[VE]-?\d{5,9}$/i.test(raw);
+    const c = valido ? normalizeCedula(raw) : raw;
     // setState happens only inside the async callback, never synchronously.
     const t = setTimeout(
       async () => setDup(valido ? await existeCedula(c) : false),
@@ -43,7 +45,7 @@ export function PasoVictima() {
         name="victima.cedula"
         label="Cédula de identidad"
         required
-        placeholder="V-12345678"
+        placeholder="V12345678"
         hint="Se usa para identificar el caso y evitar duplicados."
       />
       <AvisoDuplicado />

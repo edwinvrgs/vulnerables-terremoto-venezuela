@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { generarNumeroCaso } from "@/lib/case-number";
 import { grupoEtario } from "@/lib/age";
+import { normalizeCedula } from "@/lib/schemas";
 import type { Medica, RegistroForm } from "@/lib/schemas";
 
 /**
@@ -63,7 +64,7 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
   const caso: Row = {
     id: casoId,
     numero_caso: numeroCaso,
-    cedula: victima.cedula.toUpperCase(),
+    cedula: normalizeCedula(victima.cedula),
     primer_nombre: victima.primer_nombre,
     primer_apellido: victima.primer_apellido,
     telefono: orNull(victima.telefono),
@@ -117,7 +118,7 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
       id: personaId,
       caso_id: casoId,
       nombre: p.nombre,
-      cedula: orNull(p.cedula?.toUpperCase()),
+      cedula: orNull(p.cedula ? normalizeCedula(p.cedula) : p.cedula),
       fecha_nacimiento: orNull(p.fecha_nacimiento),
       relacion: orNull(p.relacion),
       tiene_discapacidad: p.tiene_discapacidad,
