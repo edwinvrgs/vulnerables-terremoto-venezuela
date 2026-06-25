@@ -142,7 +142,18 @@ export function EstructuraCard({
         </span>
       </div>
 
-      <h3 className="mt-1 font-semibold leading-snug text-slate-900">{estructura.titulo}</h3>
+      <h3 className="mt-1 leading-snug">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect?.(estructura.id);
+          }}
+          className="cursor-pointer text-left font-semibold text-slate-900 transition-colors hover:text-brand-800 focus-visible:rounded focus-visible:outline-2 focus-visible:outline-brand-600"
+        >
+          {estructura.titulo}
+        </button>
+      </h3>
 
       {estructura.estado_estructura && (
         <p className="mt-0.5 text-xs font-medium text-slate-500">

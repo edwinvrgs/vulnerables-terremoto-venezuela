@@ -4,6 +4,13 @@ import { hashIp } from "@/lib/hash";
 
 export const dynamic = "force-dynamic";
 
+// Nota de seguridad: el voto es idempotente por diseño — la tabla
+// estructuras_votos tiene UNIQUE(estructura_id, ip_hash), así que repetir la
+// petición solo hace UPSERT del mismo voto (no infla el conteo). Por eso no hay
+// rate-limit adicional aquí. El ip_hash se calcula en el servidor desde la IP,
+// no lo envía el cliente. (Riesgo residual: como la RPC es ejecutable por anon,
+// alguien con la anon key podría llamarla con ip_hash arbitrarios; mitigarlo
+// requeriría mover el voto a un endpoint con service-role — fuera de alcance.)
 /** POST { valor: 1 | -1 } — community up/down vote (auto-moderation). */
 export async function POST(
   req: NextRequest,
