@@ -58,3 +58,109 @@
 .skip-link:focus {
   left: 0;
 }
+
+/* ====================================================================== */
+/* Estructuras — mapa: pines, controles, leyenda, popup                   */
+/* ====================================================================== */
+
+/* Pulso de urgencia para daños graves (severidad 3). */
+@keyframes est-pulse {
+  0% { transform: scale(0.7); opacity: 0.5; }
+  70% { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+.est-pin-pulse {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: var(--c, #dc2626);
+  animation: est-pulse 1.9s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .est-pin-pulse { animation: none; opacity: 0; }
+}
+
+/* Botón de control sobre el mapa (mi ubicación). */
+.est-map-controls { margin: 10px 10px 0 0; }
+.est-map-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--color-brand-200, #99f6e4);
+  color: var(--color-brand-700, #0f766e);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.est-map-btn:hover { background: var(--color-brand-50, #f0fdfa); }
+.est-map-btn:disabled { opacity: 0.6; cursor: default; }
+
+@keyframes est-spin { to { transform: rotate(360deg); } }
+.est-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand-200, #99f6e4);
+  border-top-color: var(--color-brand-700, #0f766e);
+  animation: est-spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .est-spin { animation-duration: 2s; } }
+
+/* Leyenda de gravedad (esquina del mapa). */
+.est-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 28px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+  font-size: 12px;
+  color: #475569;
+}
+.est-legend-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+.est-legend-row { display: flex; align-items: center; gap: 6px; }
+.est-legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+
+/* Popup del mapa. */
+.est-popup { min-width: 170px; }
+.est-popup-title { display: block; font-size: 14px; color: #0f172a; margin-bottom: 2px; }
+.est-popup-meta { font-size: 12px; color: #475569; }
+.est-popup-loc { font-size: 12px; color: #64748b; margin-top: 4px; }
+.est-popup-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-brand-700, #0f766e);
+  text-decoration: none;
+}
+.est-popup-dir:hover { text-decoration: underline; }

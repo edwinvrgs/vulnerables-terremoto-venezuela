@@ -2,94 +2,247 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { Marker, MapContainer, Popup, TileLayer } from "react-leaflet";
-import { CENTRO_VENEZUELA } from "@/lib/geocoding";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Circle,
+  MapContainer,
+  Marker,
+  Popup,
+  ScaleControl,
+  TileLayer,
+  ZoomControl,
+  useMap,
+} from "react-leaflet";
+import { CENTRO_VENEZUELA, getDevicePosition } from "@/lib/geocoding";
 import { labelFor, CATEGORIA_ESTRUCTURA, NIVEL_CONFIANZA } from "@/lib/constants";
 import { severidadMeta, type Estructura } from "@/lib/estructuras";
+import { CATEGORY_GLYPH_PATH } from "./icons";
 
-// Teardrop pin built as an asset-free divIcon (the default Leaflet marker PNGs
-// break under the bundler). Color = severity; a white core keeps it readable on
-// any tile. Severity 3 gets a slightly larger pin so the worst stands out.
+/* ------------------------------------------------------------------ markers */
+// Teardrop pin built as an asset-free divIcon (default Leaflet PNGs break under
+// the bundler). Color = severity; a category glyph in white sits in the head so
+// the pin reads at a glance without relying on color alone. Selected pins get a
+// ring; severity-3 (grave) gets a soft pulse (disabled under reduced-motion via
+// the .est-pin-pulse CSS rule).
 const pinCache = new Map<string, L.DivIcon>();
 
-function pinIcon(color: string, grande: boolean): L.DivIcon {
-  const key = `${color}-${grande}`;
+function pinIcon(categoria: string, color: string, grave: boolean, selected: boolean): L.DivIcon {
+  const key = `${categoria}-${color}-${grave}-${selected}`;
   const cached = pinCache.get(key);
   if (cached) return cached;
 
-  const w = grande ? 30 : 26;
-  const h = Math.round(w * 1.34);
+  const w = selected ? 38 : 32;
+  const h = Math.round(w * 1.32);
+  const glyph = CATEGORY_GLYPH_PATH[categoria] ?? CATEGORY_GLYPH_PATH.otro;
+  // El círculo blanco de la cabeza está en cx=16 cy=16 de un viewBox 32×42:
+  // su centro en píxeles es (w/2, (16/42)·h). Centramos el glifo ahí en ambos ejes.
+  const g = Math.round(w * 0.46);
+  const cx = w / 2;
+  const cy = (16 / 42) * h;
+  const left = cx - g / 2;
+  const top = cy - g / 2;
+  const ring = selected ? "box-shadow:0 0 0 4px rgba(37,99,235,.35);border-radius:50%;" : "";
+  const pulse = grave ? `<span class="est-pin-pulse" style="--c:${color}"></span>` : "";
   const html = `
-    <div style="filter:drop-shadow(0 3px 3px rgba(15,23,42,.35));">
-      <svg width="${w}" height="${h}" viewBox="0 0 26 35" xmlns="http://www.w3.org/2000/svg">
-        <path d="M13 0C5.8 0 0 5.8 0 13c0 9 11 21 12.1 22.2a1.2 1.2 0 0 0 1.8 0C15 34 26 22 26 13 26 5.8 20.2 0 13 0z" fill="${color}"/>
-        <circle cx="13" cy="13" r="5" fill="#fff"/>
+    <div class="est-pin" style="position:relative;width:${w}px;height:${h}px;filter:drop-shadow(0 3px 4px rgba(15,23,42,.35));">
+      ${pulse}
+      <svg width="${w}" height="${h}" viewBox="0 0 32 42" xmlns="http://www.w3.org/2000/svg" style="position:relative;display:block;">
+        <path d="M16 0C7.2 0 0 7.2 0 16c0 11 14 24.5 15.1 25.6a1.3 1.3 0 0 0 1.8 0C18 40.5 32 27 32 16 32 7.2 24.8 0 16 0z" fill="${color}"/>
+        <circle cx="16" cy="16" r="11.5" fill="#fff"/>
       </svg>
+      <span style="position:absolute;top:${top}px;left:${left}px;width:${g}px;height:${g}px;display:flex;align-items:center;justify-content:center;${ring}">
+        <svg width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;">${glyph}</svg>
+      </span>
     </div>`;
   const icon = L.divIcon({
     className: "",
     html,
     iconSize: [w, h],
     iconAnchor: [w / 2, h],
-    popupAnchor: [0, -h + 6],
+    popupAnchor: [0, -h + 8],
   });
   pinCache.set(key, icon);
   return icon;
 }
 
+/* ------------------------------------------------------- imperative helpers */
+function FitToMarkers({ puntos }: { puntos: Estructura[] }) {
+  const map = useMap();
+  const key = puntos.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (puntos.length === 0) return;
+    if (puntos.length === 1) {
+      map.setView([puntos[0].lat as number, puntos[0].lng as number], 13);
+      return;
+    }
+    const bounds = L.latLngBounds(
+      puntos.map((p) => [p.lat as number, p.lng as number] as [number, number]),
+    );
+    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
+  return null;
+}
+
+function LocateButton({
+  onLocate,
+}: {
+  onLocate: (pos: { lat: number; lng: number; accuracy: number }) => void;
+}) {
+  const map = useMap();
+  const [cargando, setCargando] = useState(false);
+  async function locate() {
+    setCargando(true);
+    try {
+      const p = await getDevicePosition();
+      onLocate(p);
+      map.flyTo([p.lat, p.lng], 14, { duration: 0.8 });
+    } catch {
+      /* el usuario verá el mapa sin recentrar */
+    } finally {
+      setCargando(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={locate}
+      disabled={cargando}
+      aria-label="Centrar en mi ubicación"
+      title="Mi ubicación"
+      className="est-map-btn"
+    >
+      {cargando ? (
+        <span className="est-spin" aria-hidden="true" />
+      ) : (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12h3M19 12h3M12 2v3M12 19v3" />
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+/* ----------------------------------------------------------------- the map */
 export default function MapaEstructuras({
   estructuras,
+  selectedId,
   onSelect,
 }: {
   estructuras: Estructura[];
+  selectedId?: string | null;
   onSelect?: (id: string) => void;
 }) {
-  const conPunto = estructuras.filter(
-    (e) => typeof e.lat === "number" && typeof e.lng === "number",
+  const conPunto = useMemo(
+    () =>
+      estructuras.filter(
+        (e) => typeof e.lat === "number" && typeof e.lng === "number",
+      ),
+    [estructuras],
   );
+  const [userPos, setUserPos] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
 
   return (
-    <MapContainer
-      center={[CENTRO_VENEZUELA.lat, CENTRO_VENEZUELA.lng]}
-      zoom={6}
-      scrollWheelZoom={false}
-      className="z-0 h-[460px] w-full rounded-xl border border-slate-200"
-    >
-      <TileLayer
-        attribution="&copy; colaboradores de OpenStreetMap"
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      {conPunto.map((e) => {
-        const { color } = severidadMeta(e.severidad);
-        const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
-        return (
-          <Marker
-            key={e.id}
-            position={[e.lat as number, e.lng as number]}
-            icon={pinIcon(color, e.severidad >= 3)}
-            zIndexOffset={e.severidad >= 3 ? 500 : 0}
-            eventHandlers={onSelect ? { click: () => onSelect(e.id) } : undefined}
-          >
-            <Popup>
-              <strong>{e.titulo}</strong>
-              <br />
-              {labelFor(CATEGORIA_ESTRUCTURA, e.categoria)}
-              {e.estado_estructura ? ` · ${e.estado_estructura}` : ""}
-              <br />
-              <span style={{ color: "#64748b" }}>
-                {NIVEL_CONFIANZA[e.nivel_confianza] ?? e.nivel_confianza} · 👍{" "}
-                {e.up_votos} 👎 {e.down_votos}
-              </span>
-              {lugar ? (
-                <>
-                  <br />
-                  <span style={{ color: "#64748b" }}>{lugar}</span>
-                </>
-              ) : null}
-            </Popup>
-          </Marker>
-        );
-      })}
-    </MapContainer>
+    <div className="relative">
+      <MapContainer
+        center={[CENTRO_VENEZUELA.lat, CENTRO_VENEZUELA.lng]}
+        zoom={6}
+        scrollWheelZoom={false}
+        zoomControl={false}
+        className="z-0 h-[420px] w-full rounded-2xl border border-slate-200 sm:h-[520px]"
+      >
+        <TileLayer
+          attribution="&copy; colaboradores de OpenStreetMap"
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <ZoomControl position="bottomright" />
+        <ScaleControl position="bottomleft" imperial={false} />
+        <FitToMarkers puntos={conPunto} />
+
+        {conPunto.map((e) => {
+          const { color } = severidadMeta(e.severidad);
+          const lat = e.lat as number;
+          const lng = e.lng as number;
+          const lugar = [e.zona, e.municipio, e.estado].filter(Boolean).join(", ");
+          const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+          return (
+            <Marker
+              key={e.id}
+              position={[lat, lng]}
+              icon={pinIcon(e.categoria, color, e.severidad >= 3, e.id === selectedId)}
+              zIndexOffset={(e.id === selectedId ? 1000 : 0) + (e.severidad >= 3 ? 500 : 0)}
+              eventHandlers={onSelect ? { click: () => onSelect(e.id) } : undefined}
+            >
+              <Popup>
+                <div className="est-popup">
+                  <strong className="est-popup-title">{e.titulo}</strong>
+                  <div className="est-popup-meta">
+                    {labelFor(CATEGORIA_ESTRUCTURA, e.categoria)} ·{" "}
+                    {severidadMeta(e.severidad).label}
+                  </div>
+                  <div className="est-popup-meta">
+                    {NIVEL_CONFIANZA[e.nivel_confianza] ?? e.nivel_confianza}
+                  </div>
+                  {lugar && <div className="est-popup-loc">{lugar}</div>}
+                  <a className="est-popup-dir" href={dirUrl} target="_blank" rel="noopener noreferrer">
+                    Cómo llegar
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+                  </a>
+                </div>
+              </Popup>
+            </Marker>
+          );
+        })}
+
+        {userPos && (
+          <>
+            <Circle
+              center={[userPos.lat, userPos.lng]}
+              radius={userPos.accuracy}
+              pathOptions={{ color: "#2563eb", weight: 1, fillColor: "#2563eb", fillOpacity: 0.08 }}
+            />
+            <Marker
+              position={[userPos.lat, userPos.lng]}
+              interactive={false}
+              icon={L.divIcon({
+                className: "",
+                html: '<span style="display:block;width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 4px rgba(37,99,235,.25),0 2px 5px rgba(15,23,42,.3)"></span>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8],
+              })}
+            />
+          </>
+        )}
+
+        <div className="leaflet-top leaflet-right">
+          <div className="leaflet-control est-map-controls">
+            <LocateButton onLocate={setUserPos} />
+          </div>
+        </div>
+      </MapContainer>
+
+      <MapaLeyenda />
+    </div>
+  );
+}
+
+function MapaLeyenda() {
+  const items = [
+    { sev: 3, label: "Grave" },
+    { sev: 2, label: "Moderado" },
+    { sev: 1, label: "Leve" },
+  ];
+  return (
+    <div className="est-legend" role="img" aria-label="Leyenda: color por gravedad del daño">
+      <span className="est-legend-title">Gravedad</span>
+      {items.map((i) => (
+        <span key={i.sev} className="est-legend-row">
+          <span className="est-legend-dot" style={{ backgroundColor: severidadMeta(i.sev).color }} />
+          {i.label}
+        </span>
+      ))}
+    </div>
   );
 }
