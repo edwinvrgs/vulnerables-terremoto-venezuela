@@ -76,10 +76,10 @@ FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot --post-to-bot
 
 Los resultados sociales no se publican si no tienen un nombre extraído por patrón claro. En particular, el parser no debe usar el título/caption completo como fallback de `fullName`, porque eso produce falsos positivos como “con vida” o “entre los escombros”.
 
-Para ahorrar créditos, SocialCrawl está desactivado por defecto (`queryLimit=0`). Esto hace que la actualización normal use solo la fuente OCR/GitHub. Para auditar redes sociales manualmente, correr una búsqueda pequeña:
+Para equilibrar cobertura y costo, cada corrida normal usa OCR/GitHub siempre y una sola búsqueda SocialCrawl compuesta (`queryLimit=1`). Esto cuesta ~20 créditos en vez de 80+ y mantiene cobertura social básica.
 
 ```bash
-npm run ingest:found-people:bot -- --query-limit 1
+npm run ingest:found-people:bot -- --query-limit 2
 ```
 
-Cada query de SocialCrawl consume créditos; evita `--query-limit 4` salvo que sea una auditoría deliberada.
+Cada query de SocialCrawl consume créditos; evita subir el límite salvo que sea una auditoría deliberada.

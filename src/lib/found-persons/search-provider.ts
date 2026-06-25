@@ -216,7 +216,7 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
   return { candidates, errors, rejected };
 }
 
-export async function searchFoundPersonCandidates(queryLimit = 0): Promise<SearchProviderResult> {
+export async function searchFoundPersonCandidates(queryLimit = 1): Promise<SearchProviderResult> {
   const [social, githubOcr] = await Promise.all([
     searchSocialCrawl(queryLimit),
     searchGithubOcrCandidates(),

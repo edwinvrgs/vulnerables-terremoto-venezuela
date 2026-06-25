@@ -1,17 +1,8 @@
-export const FOUND_PERSON_BASE_TERMS = [
-  '"terremoto Venezuela" "encontrado"',
-  '"terremoto Venezuela" "encontrada"',
-  '"terremoto Venezuela" "apareció"',
-  '"terremoto Venezuela" "localizado"',
-  '"terremoto Venezuela" "localizada"',
-  '"terremoto Venezuela" "está con vida"',
-  '"terremoto Venezuela" "en refugio"',
+export const FOUND_PERSON_SOCIAL_QUERIES = [
+  '"terremoto Venezuela" (nombre OR "se llama" OR "identificado como" OR "identificada como" OR "encontraron a" OR "localizaron a")',
+  '"terremoto Venezuela" ("rescatado a" OR "rescatada a" OR "hallaron a" OR "fue encontrado" OR "fue encontrada")',
 ];
 
-export function buildFoundPersonSocialQueries(limit = 0) {
-  return FOUND_PERSON_BASE_TERMS.slice(0, Math.max(0, limit));
-}
-
-export function buildFoundPersonWebQueries(limit = 0) {
-  return FOUND_PERSON_BASE_TERMS.slice(0, Math.max(0, limit));
+export function buildFoundPersonSocialQueries(limit = 1) {
+  return FOUND_PERSON_SOCIAL_QUERIES.slice(0, Math.max(0, limit));
 }

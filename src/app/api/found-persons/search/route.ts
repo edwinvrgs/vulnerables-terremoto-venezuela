@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const BodySchema = z.object({
   // SocialCrawl fans each query out to multiple platforms. Keep the cap low to
   // avoid burning credits accidentally from a cron/manual trigger.
-  queryLimit: z.number().int().min(0).max(2).default(0),
+  queryLimit: z.number().int().min(1).max(2).default(1),
 });
 
 function requireCronSecret(request: Request) {

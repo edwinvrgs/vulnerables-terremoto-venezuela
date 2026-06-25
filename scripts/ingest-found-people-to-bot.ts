@@ -31,7 +31,7 @@ function parseArgs(): Args {
   };
 
   return {
-    queryLimit: Number(readValue("--query-limit", "0")),
+    queryLimit: Number(readValue("--query-limit", "1")),
     postToBot: args.includes("--post-to-bot"),
     outputDir: readValue("--output-dir", "artifacts/found-people-ingest"),
   };
