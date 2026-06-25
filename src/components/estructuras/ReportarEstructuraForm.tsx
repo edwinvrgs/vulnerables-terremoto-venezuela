@@ -25,6 +25,7 @@ import {
 import { ESTADOS, municipiosDe } from "@/data/venezuela";
 import { getDevicePosition } from "@/lib/geocoding";
 import { reportarEstructura } from "@/lib/estructuras";
+import { IconLocate } from "@/components/estructuras/icons";
 import {
   SelectField,
   TextField,
@@ -126,8 +127,17 @@ function UbicacionMapa() {
     try {
       const p = await getDevicePosition();
       setPos(p.lat, p.lng);
-    } catch {
-      setMensaje("No se pudo obtener tu ubicación. Marca el punto en el mapa.");
+    } catch (err) {
+      const code = (err as GeolocationPositionError | undefined)?.code;
+      if (code === 1) {
+        setMensaje(
+          "Permiso de ubicación denegado. Actívalo en los ajustes del navegador o marca el punto en el mapa.",
+        );
+      } else if (code === 3) {
+        setMensaje("La ubicación tardó demasiado. Intenta otra vez o marca el punto en el mapa.");
+      } else {
+        setMensaje("No se pudo obtener tu ubicación. Marca el punto en el mapa.");
+      }
     } finally {
       setCargando(false);
     }
@@ -142,11 +152,16 @@ function UbicacionMapa() {
         type="button"
         onClick={usarGps}
         disabled={cargando}
-        className="min-h-11 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-95 disabled:opacity-60"
       >
-        {cargando ? "Obteniendo…" : "📍 Usar mi ubicación (GPS)"}
+        <IconLocate size={16} />
+        {cargando ? "Obteniendo…" : "Usar mi ubicación (GPS)"}
       </button>
-      {mensaje && <p className="text-sm font-medium text-urgente">{mensaje}</p>}
+      {mensaje && (
+        <p role="alert" className="text-sm font-medium text-urgente">
+          {mensaje}
+        </p>
+      )}
       <MapPicker lat={lat} lng={lng} onPick={setPos} />
       <p className="text-xs text-slate-500">Toca el mapa para marcar el punto exacto.</p>
       {typeof lat === "number" && typeof lng === "number" && (
