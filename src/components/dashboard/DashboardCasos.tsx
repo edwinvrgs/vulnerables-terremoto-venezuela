@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CasoPublico, PublicDashboardPayload } from "@/lib/dashboard";
+import type { CasoDetail } from "@/lib/dashboard";
 import { nombreCaso } from "@/lib/dashboard";
 import {
   filtrarCasosDashboard,
@@ -20,6 +20,7 @@ import {
   SEVERIDAD_LESION,
   labelFor,
 } from "@/lib/constants";
+import MapaDashboardLazy from "./MapaDashboardLazy";
 
 const badgeClass = {
   critica: "border-red-200 bg-red-50 text-red-700",
@@ -29,25 +30,33 @@ const badgeClass = {
   cerrada: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
+type Vista = "lista" | "mapa";
+
 export function DashboardCasos() {
-  const [casos, setCasos] = useState<CasoPublico[]>([]);
+  const [casos, setCasos] = useState<CasoDetail[]>([]);
   const [seleccionadoId, setSeleccionadoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState<FiltrosDashboard>({});
+  const [vista, setVista] = useState<Vista>("lista");
 
-  async function cargarCasos() {
+  async function fetchCasos() {
     const resp = await fetch("/api/dashboard/public-cases", { cache: "no-store" });
-    const data = (await resp.json()) as PublicDashboardPayload & { error?: string };
+    const data = await resp.json() as { casos: Record<string, unknown>[]; error?: string };
     if (!resp.ok) throw new Error(data.error ?? "No se pudieron cargar los casos");
-    return data.casos;
+    return data.casos.map((c) => {
+      for (const key of ["cedula","telefono","direccion","coordinador_id","notas_internas","telefono2","precision_gps","origen_ubicacion","nombre_refugio","es_voluntario","nombre_voluntario","telefono_voluntario","org_voluntario","updated_at"] as const) {
+        if (!(key in c)) c[key] = null;
+      }
+      return c as unknown as CasoDetail;
+    });
   }
 
   useEffect(() => {
     let active = true;
     async function cargar() {
       try {
-        const next = await cargarCasos();
+        const next = await fetchCasos();
         if (!active) return;
         setCasos(next);
       } catch (e) {
@@ -58,18 +67,14 @@ export function DashboardCasos() {
       }
     }
     void cargar();
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   async function recargarCaso() {
     try {
-      const next = await cargarCasos();
+      const next = await fetchCasos();
       setCasos(next);
-    } catch {
-      // keep current data
-    }
+    } catch { /* keep current */ }
   }
 
   const visibles = useMemo(
@@ -78,17 +83,71 @@ export function DashboardCasos() {
   );
   const seleccionado = visibles.find((c) => c.id === seleccionadoId) ?? null;
 
+  function downloadBlob(content: string, filename: string, mimeType: string) {
+    const blob = new Blob([`\ufeff${content}`], { type: `${mimeType};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportarCSV() {
+    const headers = [
+      "Número de caso", "Nombre", "Apellido", "Estado", "Municipio", "Parroquia",
+      "Sector", "Prioridad", "Estado del caso", "Atrapado", "Lesión",
+      "Necesidades", "Días de comida", "Tiene agua", "Dónde está",
+      "Niños", "Adultos", "Adultos mayores", "Con discapacidad", "Fecha de reporte",
+    ];
+
+    const rows = visibles.map((c) => [
+      c.numero_caso, c.primer_nombre, c.primer_apellido,
+      c.estado ?? "", c.municipio ?? "", c.parroquia ?? "", c.sector ?? "",
+      String(c.prioridad), labelFor(ESTADO_CASO, c.estado_caso),
+      c.atrapado_escombros ? "Sí" : "No",
+      labelFor(SEVERIDAD_LESION, c.severidad_lesion) || "",
+      (c.necesidades ?? []).map((n) => labelFor(NECESIDADES, n)).join("; "),
+      labelFor(DIAS_RESTANTES, c.dias_comida) || "",
+      c.tiene_agua ? "Sí" : "No", labelFor(DONDE_ESTA, c.donde_esta) || "",
+      String(c.num_ninos ?? ""), String(c.num_adultos ?? ""),
+      String(c.num_ancianos ?? ""), String(c.num_discapacidad ?? ""),
+      new Date(c.created_at).toLocaleDateString("es-VE"),
+    ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+
+    downloadBlob([headers.join(","), ...rows].join("\n"), "casos.csv", "text/csv");
+  }
+
+  function exportarGeoJSON() {
+    const features = visibles
+      .filter((c) => c.lat != null && c.lng != null)
+      .map((c) => ({
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [c.lng, c.lat] },
+        properties: {
+          id: c.numero_caso, nombre: nombreCaso(c),
+          estado: c.estado, municipio: c.municipio, parroquia: c.parroquia, sector: c.sector,
+          prioridad: c.prioridad, estado_caso: c.estado_caso,
+          atrapado: c.atrapado_escombros, lesion: c.severidad_lesion,
+          necesidades: (c.necesidades ?? []).join("; "),
+          fecha: c.created_at,
+        },
+      }));
+
+    if (features.length === 0) {
+      alert("No hay casos con coordenadas para exportar.");
+      return;
+    }
+    downloadBlob(JSON.stringify({ type: "FeatureCollection", features }, null, 2), "casos.geojson", "application/geo+json");
+  }
+
   return (
     <div className="space-y-5">
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Resumen label="Total" value={casos.length} />
         <Resumen label="Atrapados" value={casos.filter((c) => c.atrapado_escombros).length} danger />
         <Resumen label="Críticos" value={casos.filter((c) => c.prioridad >= 50).length} />
-        <Resumen label="Hoy" value={casos.filter((c) => {
-          const d = new Date(c.created_at);
-          const hoy = new Date();
-          return d.toDateString() === hoy.toDateString();
-        }).length} />
+        <Resumen label="Hoy" value={casos.filter((c) => { const d = new Date(c.created_at); const hoy = new Date(); return d.toDateString() === hoy.toDateString(); }).length} />
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -98,71 +157,58 @@ export function DashboardCasos() {
           placeholder="Buscar por nombre o número de caso"
           className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
         />
-
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-700">
-            Filtros avanzados
-          </summary>
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Filtros avanzados</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <select
-              value={filtros.estadoCaso ?? ""}
-              onChange={(e) => setFiltros((f) => ({ ...f, estadoCaso: e.target.value as EstadoCaso | "" }))}
-              className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-            >
+            <select value={filtros.estadoCaso ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, estadoCaso: e.target.value as EstadoCaso | "" }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
               <option value="">Todos los estados</option>
-              {ESTADO_CASO.map((e) => (
-                <option key={e.value} value={e.value}>
-                  {e.label}
-                </option>
-              ))}
+              {ESTADO_CASO.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
             </select>
-            <input
-              value={filtros.municipio ?? ""}
-              onChange={(e) => setFiltros((f) => ({ ...f, municipio: e.target.value }))}
-              placeholder="Municipio"
-              className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-            />
-            <select
-              value={filtros.necesidad ?? ""}
-              onChange={(e) => setFiltros((f) => ({ ...f, necesidad: e.target.value }))}
-              className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-            >
+            <input value={filtros.municipio ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, municipio: e.target.value }))} placeholder="Municipio" className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
+            <select value={filtros.necesidad ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, necesidad: e.target.value }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
               <option value="">Todas las necesidades</option>
-              {NECESIDADES.map((n) => (
-                <option key={n.value} value={n.value}>
-                  {n.label}
-                </option>
-              ))}
+              {NECESIDADES.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}
             </select>
           </div>
         </details>
       </section>
 
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex gap-2">
+          {(["lista", "mapa"] as Vista[]).map((v) => (
+            <button key={v} type="button" onClick={() => { setVista(v); setSeleccionadoId(null); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${vista === v ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>
+              {v === "lista" ? "Lista" : "Mapa"}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={exportarCSV} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">CSV</button>
+          <button type="button" onClick={exportarGeoJSON} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">GeoJSON</button>
+        </div>
+      </div>
+
       {loading && <p className="rounded-lg bg-white p-4 text-sm text-slate-600">Cargando casos...</p>}
       {error && <p className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-700">{error}</p>}
 
-      {!loading && !error && (
+      {!loading && !error && vista === "mapa" && (
+        <MapaDashboardLazy casos={visibles} seleccionadoId={seleccionadoId} onSelect={setSeleccionadoId} />
+      )}
+
+      {!loading && !error && vista === "lista" && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
           <section className="space-y-3">
             {visibles.length === 0 ? (
-              <p className="rounded-lg bg-white p-4 text-sm text-slate-600">
-                No hay casos que coincidan con los filtros.
-              </p>
-            ) : (
-              visibles.map((caso) => (
-                <CasoCard
-                  key={caso.id}
-                  caso={caso}
-                  selected={seleccionado?.id === caso.id}
-                  onSelect={() =>
-                    setSeleccionadoId((prev) => (prev === caso.id ? null : caso.id))
-                  }
-                  onRecargar={recargarCaso}
-                />
-              ))
-            )}
+              <p className="rounded-lg bg-white p-4 text-sm text-slate-600">No hay casos que coincidan con los filtros.</p>
+            ) : visibles.map((caso) => (
+              <CasoCard
+                key={caso.id}
+                caso={caso}
+                selected={seleccionado?.id === caso.id}
+                onSelect={() => setSeleccionadoId((prev) => (prev === caso.id ? null : caso.id))}
+                onRecargar={recargarCaso}
+              />
+            ))}
           </section>
-
           <aside className="hidden xl:block">
             {seleccionado && <DetalleCasoPublico caso={seleccionado} onRecargar={recargarCaso} />}
           </aside>
@@ -182,36 +228,26 @@ function Resumen({ label, value, danger }: { label: string; value: number; dange
 }
 
 function CasoCard({
-  caso,
-  selected,
-  onSelect,
-  onRecargar,
+  caso, selected, onSelect, onRecargar,
 }: {
-  caso: CasoPublico;
+  caso: CasoDetail;
   selected: boolean;
   onSelect: () => void;
   onRecargar?: () => Promise<void>;
 }) {
   const visual = prioridadVisual(caso);
   return (
-    <article
-      className={`rounded-xl border bg-white shadow-sm ${
-        selected ? "border-brand-400 ring-2 ring-brand-100" : "border-slate-200"
-      }`}
-    >
+    <article className={`rounded-xl border bg-white shadow-sm ${selected ? "border-brand-400 ring-2 ring-brand-100" : "border-slate-200"}`}>
       <button type="button" onClick={onSelect} className="block w-full p-4 text-left">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-slate-500">{caso.numero_caso}</p>
             <h3 className="text-lg font-bold text-slate-900">{nombreCaso(caso)}</h3>
           </div>
-          <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClass[visual]}`}>
-            Prioridad {caso.prioridad}
-          </span>
+          <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClass[visual]}`}>Prioridad {caso.prioridad}</span>
         </div>
         <p className="mt-2 text-sm text-slate-600">
-          {[caso.sector, caso.parroquia, caso.municipio, caso.estado].filter(Boolean).join(", ") ||
-            "Ubicación sin detalle"}
+          {[caso.sector, caso.parroquia, caso.municipio, caso.estado].filter(Boolean).join(", ") || "Ubicación sin detalle"}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {caso.atrapado_escombros && <Chip danger>Atrapado bajo escombros</Chip>}
@@ -219,7 +255,6 @@ function CasoCard({
           <Chip>{labelFor(ESTADO_CASO, caso.estado_caso)}</Chip>
         </div>
       </button>
-
       {selected && (
         <div className="border-t border-slate-100 xl:hidden">
           <DetalleCasoPublico caso={caso} compact onClose={onSelect} onRecargar={onRecargar} />
@@ -230,12 +265,9 @@ function CasoCard({
 }
 
 function DetalleCasoPublico({
-  caso,
-  compact,
-  onClose,
-  onRecargar,
+  caso, compact, onClose, onRecargar,
 }: {
-  caso: CasoPublico;
+  caso: CasoDetail;
   compact?: boolean;
   onClose?: () => void;
   onRecargar?: () => Promise<void>;
@@ -250,13 +282,9 @@ function DetalleCasoPublico({
           <div>
             <p className="text-sm font-semibold text-slate-500">{caso.numero_caso}</p>
             <h2 className="text-xl font-bold text-slate-900">{nombreCaso(caso)}</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Reportado {hace}
-            </p>
+            <p className="mt-1 text-sm text-slate-500">Reportado {hace}</p>
           </div>
-          <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClass[visual]}`}>
-            {labelFor(ESTADO_CASO, caso.estado_caso)}
-          </span>
+          <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClass[visual]}`}>{labelFor(ESTADO_CASO, caso.estado_caso)}</span>
         </div>
       )}
 
@@ -277,30 +305,19 @@ function DetalleCasoPublico({
           <Dato label="Ropa" value={caso.tiene_ropa == null ? undefined : caso.tiene_ropa ? "Sí" : "No"} />
           <Dato label="Electricidad" value={caso.tiene_electricidad == null ? undefined : caso.tiene_electricidad ? "Sí" : "No"} />
           <Dato label="Necesidades" value={(caso.necesidades ?? []).map((n) => labelFor(NECESIDADES, n)).join(", ")} />
-          {caso.notas && (
-            <div className="mt-1">
-              <p className="font-semibold text-slate-800">Notas</p>
-              <p className="mt-0.5 whitespace-pre-wrap text-slate-600">{caso.notas}</p>
-            </div>
-          )}
+          {caso.notas && <div className="mt-1"><p className="font-semibold text-slate-800">Notas</p><p className="mt-0.5 whitespace-pre-wrap text-slate-600">{caso.notas}</p></div>}
         </Bloque>
 
         <Bloque titulo="Salud">
           <Dato label="Lesión" value={labelFor(SEVERIDAD_LESION, caso.severidad_lesion)} />
-          {caso.recibio_atencion != null && (
-            <Dato label="Recibió atención" value={caso.recibio_atencion ? "Sí" : "No"} />
-          )}
+          {caso.recibio_atencion != null && <Dato label="Recibió atención" value={caso.recibio_atencion ? "Sí" : "No"} />}
           {caso.condiciones.length > 0 && (
             <div className="mt-1">
               <p className="font-semibold text-slate-800">Condiciones médicas</p>
               {caso.condiciones.map((c) => (
                 <p key={c.id} className="mt-0.5 text-slate-600">
                   {(c.condiciones ?? []).join(", ")}
-                  {c.requiere_medicacion && c.dias_medicacion && (
-                    <span className="block text-xs text-slate-500">
-                      Medicación: {labelFor(DIAS_RESTANTES, c.dias_medicacion)}
-                    </span>
-                  )}
+                  {c.requiere_medicacion && c.dias_medicacion && <span className="block text-xs text-slate-500">Medicación: {labelFor(DIAS_RESTANTES, c.dias_medicacion)}</span>}
                 </p>
               ))}
             </div>
@@ -317,10 +334,7 @@ function DetalleCasoPublico({
               <p className="font-semibold text-slate-800">Miembros del grupo</p>
               {caso.personas.map((p) => (
                 <p key={p.id} className="text-sm text-slate-600">
-                  {p.nombre}
-                  {p.relacion && <> · {labelFor(RELACION, p.relacion)}</>}
-                  {p.esta_herido && <span className="text-red-600"> · Herido</span>}
-                  {p.severidad_lesion === "grave" && <span className="font-semibold text-red-700"> (grave)</span>}
+                  {p.nombre}{p.relacion && <> · {labelFor(RELACION, p.relacion)}</>}{p.esta_herido && <span className="text-red-600"> · Herido</span>}{p.severidad_lesion === "grave" && <span className="font-semibold text-red-700"> (grave)</span>}
                 </p>
               ))}
             </div>
@@ -343,25 +357,13 @@ function DetalleCasoPublico({
       </div>
 
       {compact && onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full border-t border-slate-100 p-3 text-center text-sm font-semibold text-slate-500 hover:text-slate-700"
-        >
-          Cerrar
-        </button>
+        <button type="button" onClick={onClose} className="w-full border-t border-slate-100 p-3 text-center text-sm font-semibold text-slate-500 hover:text-slate-700">Cerrar</button>
       )}
     </section>
   );
 }
 
-function ComentariosSection({
-  caso,
-  onComentarioAgregado,
-}: {
-  caso: CasoPublico;
-  onComentarioAgregado: () => void;
-}) {
+function ComentariosSection({ caso, onComentarioAgregado }: { caso: CasoDetail; onComentarioAgregado: () => void }) {
   const [nombre, setNombre] = useState("");
   const [contacto, setContacto] = useState("");
   const [comentario, setComentario] = useState("");
@@ -381,7 +383,7 @@ function ComentariosSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre: nombre.trim(), contacto: contacto.trim(), comentario: comentario.trim() }),
       });
-      const data = (await resp.json()) as { error?: string };
+      const data = await resp.json() as { error?: string };
       if (!resp.ok) throw new Error(data.error ?? "No se pudo enviar el comentario");
       setNombre("");
       setContacto("");
@@ -411,36 +413,13 @@ function ComentariosSection({
           ))}
         </div>
       )}
-
       <form onSubmit={handleSubmit} className="space-y-3">
-        <input
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
-          placeholder="Tu nombre *"
-          required
-          className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-        />
-        <input
-          value={contacto}
-          onChange={(e) => setContacto(e.target.value)}
-          placeholder="Teléfono o email (opcional)"
-          className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-        />
-        <textarea
-          value={comentario}
-          onChange={(e) => setComentario(e.target.value)}
-          placeholder="Escribe un comentario... *"
-          required
-          rows={3}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-        />
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Tu nombre *" required className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
+        <input value={contacto} onChange={(e) => setContacto(e.target.value)} placeholder="Teléfono o email (opcional)" className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
+        <textarea value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Escribe un comentario... *" required rows={3} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
         {error && <p className="text-sm font-medium text-red-700">{error}</p>}
         {exito && <p className="text-sm font-medium text-green-700">Comentario publicado.</p>}
-        <button
-          type="submit"
-          disabled={enviando || !nombre.trim() || !comentario.trim()}
-          className="min-h-11 w-full rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60"
-        >
+        <button type="submit" disabled={enviando || !nombre.trim() || !comentario.trim()} className="min-h-11 w-full rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60">
           {enviando ? "Enviando..." : "Publicar comentario"}
         </button>
       </form>
@@ -449,16 +428,12 @@ function ComentariosSection({
 
   return (
     <section>
-      <h3 className="font-bold text-slate-900">
-        Comentarios ({caso.comentarios.length})
-      </h3>
+      <h3 className="font-bold text-slate-900">Comentarios ({caso.comentarios.length})</h3>
       <div className="mt-2">
         <div className="hidden xl:block">{content}</div>
         <details className="xl:hidden">
           <summary className="cursor-pointer text-sm font-semibold text-brand-700">
-            {caso.comentarios.length > 0
-              ? "Ver comentarios o agregar uno"
-              : "Agregar comentario"}
+            {caso.comentarios.length > 0 ? "Ver comentarios o agregar uno" : "Agregar comentario"}
           </summary>
           <div className="mt-3">{content}</div>
         </details>

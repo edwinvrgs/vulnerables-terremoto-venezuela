@@ -587,6 +587,8 @@ BEGIN
       'fecha_nacimiento', c.fecha_nacimiento,
       'sexo', c.sexo,
       'notas', c.notas,
+      'lat', c.lat,
+      'lng', c.lng,
       'personas', (
         SELECT coalesce(jsonb_agg(
           jsonb_build_object(

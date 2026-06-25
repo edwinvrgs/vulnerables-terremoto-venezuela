@@ -23,8 +23,7 @@ export default function DashboardPage() {
             Casos registrados
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-            Casos registrados por comunidades afectadas. No incluye información
-            sensible (cédula, teléfono, dirección exacta).
+            Casos registrados por comunidades afectadas. No incluye información sensible (cédula, teléfono, dirección exacta).
           </p>
         </div>
       </header>

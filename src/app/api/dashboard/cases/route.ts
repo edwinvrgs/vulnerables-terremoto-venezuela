@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type {
   CasoDashboard,
+  ComentarioCaso,
   CondicionMedicaDashboard,
   HistorialEstadoDashboard,
   PersonaGrupoDashboard,
@@ -53,9 +54,11 @@ export async function GET() {
   const [
     { data: personas, error: personasError },
     { data: historial, error: historialError },
+    { data: comentarios, error: comentariosError },
   ] = await Promise.all([
     supabase.from("personas_grupo").select("*").in("caso_id", ids),
     supabase.from("historial_estado").select("*").in("caso_id", ids).order("created_at", { ascending: false }),
+    supabase.from("comentarios_casos").select("*").in("caso_id", ids).order("created_at", { ascending: false }),
   ]);
 
   if (personasError) {
@@ -63,6 +66,9 @@ export async function GET() {
   }
   if (historialError) {
     return NextResponse.json({ error: historialError.message }, { status: 500 });
+  }
+  if (comentariosError) {
+    return NextResponse.json({ error: comentariosError.message }, { status: 500 });
   }
 
   const personasRows = (personas ?? []) as PersonaGrupoDashboard[];
@@ -89,6 +95,7 @@ export async function GET() {
     ...((condicionesPersonas ?? []) as CondicionMedicaDashboard[]),
   ];
   const historialRows = (historial ?? []) as HistorialEstadoDashboard[];
+  const comentariosRows = (comentarios ?? []) as ComentarioCaso[];
 
   return NextResponse.json({
     casos: casos.map((caso) => ({
@@ -100,6 +107,7 @@ export async function GET() {
           personasRows.some((p) => p.caso_id === caso.id && p.id === c.persona_grupo_id),
       ),
       historial: historialRows.filter((h) => h.caso_id === caso.id),
+      comentarios: comentariosRows.filter((c) => c.caso_id === caso.id),
     })),
   });
 }

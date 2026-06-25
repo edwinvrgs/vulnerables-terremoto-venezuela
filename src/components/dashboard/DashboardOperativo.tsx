@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CasoDashboard } from "@/lib/dashboard";
+import type { CasoDashboard, CasoDetail } from "@/lib/dashboard";
 import {
   casoTieneAlertaGps,
   nombreCaso,
@@ -208,7 +208,7 @@ export function DashboardOperativo() {
       )}
 
       {!loading && !error && tab === "mapa" && (
-        <MapaDashboardLazy casos={visibles} seleccionadoId={seleccionado?.id ?? null} onSelect={setSeleccionadoId} />
+        <MapaDashboardLazy casos={visibles as unknown as CasoDetail[]} seleccionadoId={seleccionado?.id ?? null} onSelect={setSeleccionadoId} />
       )}
 
       {seleccionado && tab === "triage" && (

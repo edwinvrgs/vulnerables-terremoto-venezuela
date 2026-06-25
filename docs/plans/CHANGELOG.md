@@ -4,6 +4,29 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-25 — Dashboard: map view + data export
+
+### Added
+- **Map view (7.2)** — toggle between "Lista" y "Mapa". Leaflet map with
+  CircleMarkers colored by priority (rojo=crítica, naranja=urgente, amarillo=media,
+  verde=atendida, gris=cerrada). Sidebar shows cases without GPS coordinates.
+  Reuses the existing `MapaDashboard` component, now typed with `CasoDetail`.
+- **Data export (7.5)** — CSV and GeoJSON buttons above the case list. CSV
+  includes all public fields. GeoJSON creates a FeatureCollection from cases with
+  coordinates. Both exports respect current filters.
+- **`lat`/`lng` in public RPC** — `casos_publicos()` now returns case coordinates
+  so the map can display markers. New migration
+  `20260625000006_casos_publicos_location.sql`.
+
+### Changed
+- `MapaDashboard` / `MapaDashboardLazy` now accept `CasoDetail[]` instead of
+  `CasoDashboard[]`.
+- `CasoDetail` type now requires `comentarios` (always present in data).
+
+### Removed
+- All coordinator auth code: login form, PII display, status actions, internal
+  notes, logout route. The dashboard is fully public again.
+
 ## 2026-06-25 — Public dashboard + comments on cases
 
 ### Changed

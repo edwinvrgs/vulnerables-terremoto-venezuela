@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { CasoDashboard } from "@/lib/dashboard";
+import type { CasoDetail } from "@/lib/dashboard";
 
 const MapaDashboard = dynamic(() => import("./MapaDashboard"), {
   ssr: false,
@@ -17,7 +17,7 @@ export default function MapaDashboardLazy({
   seleccionadoId,
   onSelect,
 }: {
-  casos: CasoDashboard[];
+  casos: CasoDetail[];
   seleccionadoId: string | null;
   onSelect: (id: string) => void;
 }) {
