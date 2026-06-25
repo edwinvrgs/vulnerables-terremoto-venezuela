@@ -29,7 +29,7 @@ const badgeClass = {
   cerrada: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
-export function DashboardPublico() {
+export function DashboardCasos() {
   const [casos, setCasos] = useState<CasoPublico[]>([]);
   const [seleccionadoId, setSeleccionadoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
