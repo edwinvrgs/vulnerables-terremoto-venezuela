@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries } from "./queries";
 import { extractFoundPerson, looksLikePersonName } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
+import { extractDocumentId, sanitizeRelevantInfo } from "./sanitize";
 import { searchTiltelyFoundPersonCandidates } from "./tiltely-source";
 import type { FoundPersonCandidate } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
@@ -121,8 +122,9 @@ function extractItems(data: unknown): unknown[] {
 
 function toCandidate(source: CandidateSource): SearchCandidateInput | RejectedSearchCandidate {
   const sourceUrl = canonicalizeSourceUrl(source.url);
-  const relevantInfo = [source.title, source.text].filter(Boolean).join(". ").slice(0, 5000) || null;
-  const fullName = extractFoundPerson(relevantInfo ?? "").fullName;
+  const rawRelevantInfo = [source.title, source.text].filter(Boolean).join(". ");
+  const relevantInfo = sanitizeRelevantInfo(rawRelevantInfo);
+  const fullName = extractFoundPerson(rawRelevantInfo).fullName;
 
   if (!fullName) return reject(source, "no_name_detected");
   if (!looksLikePersonName(fullName)) return reject(source, "invalid_name_shape");
@@ -131,6 +133,7 @@ function toCandidate(source: CandidateSource): SearchCandidateInput | RejectedSe
     fullName,
     relevantInfo,
     sourceUrl,
+    documentId: extractDocumentId(rawRelevantInfo),
     sourceHash: hashSource(`${sourceUrl}:${fullName}`),
     raw: {
       provider: source.provider,

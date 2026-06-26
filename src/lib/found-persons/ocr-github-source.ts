@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { extractDocumentId, sanitizeRelevantInfo } from "./sanitize";
 import type { SearchCandidateInput } from "./search-provider";
 
 const OCR_REPO = "ecrespo/OCR-data_Terremoto_Venezuela_24062026";
@@ -83,10 +84,13 @@ function rowToCandidate(path: string, row: MarkdownRow): SearchCandidateInput | 
     .map(([key, value]) => `${key}: ${value}`)
     .join(" · ");
 
+  const rawRelevantInfo = `${row.title}${relevantInfo ? ` · ${relevantInfo}` : ""}`;
+
   return {
     fullName: name.replace(/\s*\(\?\)\s*/g, "").trim(),
-    relevantInfo: `${row.title}${relevantInfo ? ` · ${relevantInfo}` : ""}`.slice(0, 5000),
+    relevantInfo: sanitizeRelevantInfo(rawRelevantInfo),
     sourceUrl,
+    documentId: extractDocumentId(relevantInfo),
     sourceHash: createHash("sha256").update(`github-ocr:${OCR_REF}:${path}:${row.lineNumber}:${name}`).digest("hex"),
     raw: { provider: "github_ocr", repo: OCR_REPO, ref: OCR_REF, path, line: row.lineNumber },
   };

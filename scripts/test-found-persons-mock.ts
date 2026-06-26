@@ -4,8 +4,8 @@ import { searchFoundPersonCandidates } from "../src/lib/found-persons/search-pro
 async function main() {
   const originalFetch = globalThis.fetch;
   process.env.SOCIALCRAWL_API_KEY = "test_socialcrawl_key";
-  process.env.TILTELY_VENEZUELA_TE_BUSCA_PAGES = "1";
-  process.env.TILTELY_DESAPARECIDOS_API_PAGES = "1";
+  process.env.TILTELY_VENEZUELA_TE_BUSCA_PAGES = "5";
+  process.env.TILTELY_DESAPARECIDOS_API_PAGES = "5";
   process.env.TILTELY_ENCUENTRALOS_API_PAGES = "1";
 
   globalThis.fetch = async (input) => {
@@ -32,12 +32,17 @@ async function main() {
     }
 
     if (url.hostname === "venezuelatebusca.com") {
-      return new Response(`Registro de personas Registrar persona Localizada Ana Victoria Rojas 22 años - femenino La Guaira 25 jun. 2026, 8:00 p. m. Cargar más`, { status: 200, headers: { "content-type": "text/html" } });
+      const page = url.searchParams.get("page") ?? "1";
+      if (page === "1") {
+        return new Response(`Registro de personas Registrar persona LocalizadaHospitalizada Ana Victoria Rojas 26.516.890 - 22 años - femenino La Guaira 25 jun. 2026, 8:00 p. m. Cargar más`, { status: 200, headers: { "content-type": "text/html" } });
+      }
+      return new Response(`Registro de personas Registrar persona Localizada Luis Alberto Perez 30 años - masculino La Guaira 25 jun. 2026, 7:00 p. m. 🇻🇪Venezuela te busca`, { status: 200, headers: { "content-type": "text/html" } });
     }
 
     if (url.hostname === "desaparecidos-terremoto-api.theempire.tech" && url.pathname === "/api/personas") {
+      const page = url.searchParams.get("page") ?? "1";
       return jsonResponse({
-        items: [{
+        items: page === "1" ? [{
           id: "p-found-1",
           nombre: "Carlos Rafael Mendoza",
           edad: 41,
@@ -49,8 +54,17 @@ async function main() {
           localizadoRelacion: "Equipo ciudadano",
           localizadoNota: "Confirmado en centro médico",
           updatedAt: 1782439799354,
+        }] : [{
+          id: "p-found-2",
+          nombre: "Daniela Carolina Ruiz",
+          edad: 29,
+          ubicacion: "Caraballeda",
+          fecha: "2026-06-24",
+          descripcion: "Localizada en segunda página",
+          estado: "localizado",
+          updatedAt: 1782439799355,
         }],
-        totalPages: 1,
+        totalPages: 2,
       });
     }
 
@@ -78,10 +92,10 @@ async function main() {
     if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/20260625/Hosp_Domingo_Luciani/CirugiaPediatrica.md")) {
       return new Response(`# Niños sólos en Cirugia Pediatrica Domingo Luciani
 
-| # | Nombre | Edad |
-|---|--------|------|
-| 1 | Lander Sebastián | — |
-| 2 | Padilla Rodoski | 4 años |
+| # | Nombre | Cédula | Edad |
+|---|--------|--------|------|
+| 1 | Lander Sebastián | 26.516.890 | — |
+| 2 | Padilla Rodoski | — | 4 años |
 `, { status: 200, headers: { "content-type": "text/plain" } });
     }
 
@@ -91,7 +105,7 @@ async function main() {
   try {
     const result = await searchFoundPersonCandidates(1);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.candidates.length, 6);
+    assert.equal(result.candidates.length, 8);
 
     const socialCandidate = result.candidates.find((candidate) => candidate.raw?.provider === "socialcrawl");
     assert.ok(socialCandidate);
@@ -100,14 +114,24 @@ async function main() {
     assert.match(socialCandidate.relevantInfo ?? "", /La Carlota/);
 
     const tiltelyCandidates = result.candidates.filter((candidate) => candidate.raw?.provider === "tiltely");
-    assert.equal(tiltelyCandidates.length, 3);
-    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Ana Victoria Rojas"));
+    assert.equal(tiltelyCandidates.length, 5);
+    const venezuelaTeBuscaCandidate = tiltelyCandidates.find((candidate) => candidate.fullName === "Ana Victoria Rojas");
+    assert.ok(venezuelaTeBuscaCandidate);
+    assert.match(venezuelaTeBuscaCandidate.relevantInfo ?? "", /Hospitalizada/);
+    assert.match(venezuelaTeBuscaCandidate.relevantInfo ?? "", /cédula terminada en 6890/);
+    assert.doesNotMatch(venezuelaTeBuscaCandidate.relevantInfo ?? "", /26\.516\.890/);
+    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Luis Alberto Perez"));
     assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Carlos Rafael Mendoza"));
+    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Daniela Carolina Ruiz"));
     assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Luisa Fernanda Torres"));
 
     const ocrCandidates = result.candidates.filter((candidate) => candidate.raw?.provider === "github_ocr");
     assert.equal(ocrCandidates.length, 2);
-    assert.ok(ocrCandidates.some((candidate) => candidate.fullName === "Lander Sebastián"));
+    const landerCandidate = ocrCandidates.find((candidate) => candidate.fullName === "Lander Sebastián");
+    assert.ok(landerCandidate);
+    assert.equal(landerCandidate.documentId, "26516890");
+    assert.match(landerCandidate.relevantInfo ?? "", /cédula terminada en 6890/);
+    assert.doesNotMatch(landerCandidate.relevantInfo ?? "", /26\.516\.890/);
     assert.ok(ocrCandidates.some((candidate) => candidate.fullName === "Padilla Rodoski"));
     assert.ok(ocrCandidates.every((candidate) => candidate.sourceUrl.includes("github.com/ecrespo/OCR-data_Terremoto_Venezuela_24062026/blob/8d503853f07f0adab9ffa08e8dd513abe699353d/")));
 
