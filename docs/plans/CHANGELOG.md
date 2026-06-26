@@ -4,6 +4,20 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-26 — Bot search fix + source attribution + reference cards
+
+### Fixed
+
+- **Bot API search returning no results** (`src/app/api/buscar/route.ts`) — the route was fetching a raw paginated list (`?page=1&pageSize=10`, no search param) and filtering the 10 returned rows client-side. With 352+ total records, queries like "maria" matched nothing because the name wasn't on page 1. Fixed by passing `q` directly to the external API (`?q=<encoded>&page=…&pageSize=10`) so filtering happens server-side. Cache key changed from page number to `"${q}:${page}"` so different queries no longer share cached data. Client-side `.filter()` removed. `BotPersona` internal type updated from separate `location`+`notes` fields to `relevantInfo` (matching the actual API response shape documented in `docs/found_people_bot_api/docs.md`).
+
+### Added
+
+- **Source link on bot result cards** (`src/components/buscar/ResultadoPersona.tsx`) — both `ResultadoBotCard` variants (already-registered and not-yet-registered) now render a "Ver fuente →" link when `sourceUrl` is non-null, styled in purple to match the bot card theme. Lets users verify where the hospital/shelter data came from.
+- **Tiltely reference card** (`src/app/page.tsx`) — compact link card in the resources section pointing to `https://venezuela.tiltely.com/` as an index of earthquake information and aid pages.
+- **Bot reference card** (`src/app/page.tsx`) — card in the same resources section crediting the found-people bot that powers the "Hospital / Refugio" search results, with links to `https://t.me/encontrados_ve_bot` (Telegram) and `https://github.com/edwinvrgs/found-people-ve-bot` (source code).
+
+---
+
 ## 2026-06-26 — Damnificados model + search-first landing
 
 Full rework of the data model and the public-facing surfaces.
@@ -107,6 +121,23 @@ Full rework of the data model and the public-facing surfaces.
   `PasoReportero`, `PasoSituacion`, `PasoUbicacion`, `PasoResumen`, `BloqueMedico`)
   — replaced by `RegistroSimplificado`. Old components remain in the tree but are no
   longer rendered.
+
+---
+
+## 2026-06-26 — Collaborators docs + footer credits
+
+### Added
+- **`COLLABORATORS.md`** — root-level document listing all six collaborators with
+  GitHub avatar images (80 px) and profile links in an HTML table.
+- **`README.md` collaborators section** — `## Colaboradores` added above `## Contact`
+  with a 60 px avatar grid (same HTML table pattern, renders on GitHub).
+- **Footer collaborators panel** — right-side column in the landing page footer
+  (`src/app/page.tsx`). Shows circular 40 px GitHub avatars in a flex row; each
+  links to the collaborator's GitHub profile (`target="_blank" rel="noopener noreferrer"`).
+  Footer layout changed from single-column to `flex-col sm:flex-row sm:justify-between`.
+
+### Collaborators
+`jesusareyesv` · `edwinvrgs` · `ohernandezdev` · `restropio-cmyk` · `rjchirinos` · `Vctorqui`
 
 ---
 
