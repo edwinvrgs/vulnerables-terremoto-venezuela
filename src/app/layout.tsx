@@ -9,12 +9,12 @@ const geistSans = Geist({
 
 export const metadata: Metadata = {
   title: {
-    default: "Ayuda Terremoto Venezuela",
-    template: "%s · Ayuda Terremoto Venezuela",
+    default: "Damnificados Terremoto Venezuela",
+    template: "%s · Damnificados Terremoto Venezuela",
   },
   description:
     "Plataforma para reportar y coordinar ayuda a las víctimas del terremoto en Venezuela. Reporta tu situación o la de un familiar en pocos minutos.",
-  applicationName: "Ayuda Terremoto Venezuela",
+  applicationName: "Damnificados Terremoto Venezuela",
 };
 
 export const viewport: Viewport = {

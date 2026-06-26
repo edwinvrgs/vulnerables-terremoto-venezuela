@@ -52,7 +52,7 @@ export default function CompartirEnlace({ url, qrSvg }: CompartirEnlaceProps) {
     if (typeof navigator !== "undefined" && "share" in navigator) {
       try {
         await navigator.share({
-          title: "Ayuda Terremoto Venezuela",
+          title: "Damnificados Terremoto Venezuela",
           text: "Reporta tu situación o la de un familiar afectado por el terremoto.",
           url,
         });
