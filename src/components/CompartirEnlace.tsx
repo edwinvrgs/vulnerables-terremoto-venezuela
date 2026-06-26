@@ -89,11 +89,11 @@ export default function CompartirEnlace({ url, qrSvg }: CompartirEnlaceProps) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-center">
-      <div className="w-full rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+      <div className="w-full rounded-lg border border-slate-200 bg-slate-50/80 p-4 text-center lg:text-left">
         <div
           role="img"
           aria-label="Código QR que abre el formulario de registro"
-          className="overflow-hidden rounded-lg border border-slate-200 bg-white p-3 shadow-sm"
+          className="mx-auto overflow-hidden rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:mx-0"
           dangerouslySetInnerHTML={{ __html: qrSvg }}
         />
         <p className="mt-3 text-sm font-semibold text-slate-800">

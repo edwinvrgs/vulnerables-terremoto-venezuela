@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CasoDetail } from "@/lib/dashboard";
 import { casoTieneAlertaGps, nombreCaso } from "@/lib/dashboard";
 import {
+  esCasoCritico,
   filtrarCasosDashboard,
+  hayFiltrosDashboardActivos,
   ordenarCasosDashboard,
   prioridadVisual,
   type EstadoCaso,
@@ -87,12 +89,13 @@ export function DashboardCasos() {
   );
   const seleccionado = visibles.find((c) => c.id === seleccionadoId) ?? null;
   const atrapados = casos.filter((c) => c.atrapado_escombros).length;
-  const criticos = casos.filter((c) => c.prioridad >= 50).length;
+  const criticos = casos.filter(esCasoCritico).length;
   const hoy = casos.filter((c) => {
     const d = new Date(c.created_at);
     const now = new Date();
     return d.toDateString() === now.toDateString();
   }).length;
+  const hayFiltrosActivos = hayFiltrosDashboardActivos(filtros);
 
   function downloadBlob(content: string, filename: string, mimeType: string) {
     const blob = new Blob([`\ufeff${content}`], { type: `${mimeType};charset=utf-8` });
@@ -154,7 +157,7 @@ export function DashboardCasos() {
   return (
     <div className="space-y-5">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Resumen label="Total" value={casos.length} hint="casos visibles en el tablero" />
+        <Resumen label="Total" value={casos.length} hint="casos registrados en total" />
         <Resumen label="Atrapados" value={atrapados} tone="danger" hint="requieren respuesta inmediata" />
         <Resumen label="Críticos" value={criticos} tone="warning" hint="prioridad 50 o superior" />
         <Resumen label="Hoy" value={hoy} tone="neutral" hint="reportes creados hoy" />
@@ -181,8 +184,8 @@ export function DashboardCasos() {
             <div className="flex flex-wrap gap-2">
               <FiltroRapido
                 label="Todos"
-                active={!filtros.atrapados && !filtros.criticos && !filtros.sinGps}
-                onClick={() => setFiltros((f) => ({ ...f, atrapados: false, criticos: false, sinGps: false }))}
+                active={!hayFiltrosActivos}
+                onClick={() => setFiltros({})}
               />
               <FiltroRapido label="Atrapados" active={!!filtros.atrapados} onClick={() => setFiltros((f) => ({ ...f, atrapados: !f.atrapados }))} />
               <FiltroRapido label="Críticos" active={!!filtros.criticos} onClick={() => setFiltros((f) => ({ ...f, criticos: !f.criticos }))} />
