@@ -7,6 +7,15 @@ import { Header } from '@/components/Header'
 
 export const revalidate = 60
 
+const COLABORADORES = [
+  { username: 'jesusareyesv' },
+  { username: 'edwinvrgs' },
+  { username: 'ohernandezdev' },
+  { username: 'restropio-cmyk' },
+  { username: 'rjchirinos' },
+  { username: 'Vctorqui' },
+]
+
 export default async function Home() {
   const stats = await getEstadisticas()
 
@@ -198,22 +207,50 @@ export default async function Home() {
       </main>
 
       <footer className='border-t border-slate-200 bg-slate-50'>
-        <div className='mx-auto max-w-6xl px-4 py-8 text-sm text-slate-500'>
-          <p>
-            Esta página pública no muestra información personal de las víctimas.
-          </p>
-          <p className='mt-2'>
-            Plataforma de ayuda independiente · Hecho con y para la comunidad.
-          </p>
-          <p className='mt-2'>
-            ¿Problemas o sugerencias?{' '}
-            <a
-              href='mailto:jesusareyesv.ve@gmail.com'
-              className='font-medium text-brand-700 hover:underline'
-            >
-              jesusareyesv.ve@gmail.com
-            </a>
-          </p>
+        <div className='mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-start sm:justify-between'>
+          <div>
+            <p>
+              Esta página pública no muestra información personal de las
+              víctimas.
+            </p>
+            <p className='mt-2'>
+              Plataforma de ayuda independiente · Hecho con y para la
+              comunidad.
+            </p>
+            <p className='mt-2'>
+              ¿Problemas o sugerencias?{' '}
+              <a
+                href='mailto:jesusareyesv.ve@gmail.com'
+                className='font-medium text-brand-700 hover:underline'
+              >
+                jesusareyesv.ve@gmail.com
+              </a>
+            </p>
+          </div>
+          <div className='shrink-0'>
+            <p className='mb-3 font-medium text-slate-600'>Colaboradores</p>
+            <div className='flex gap-2'>
+              {COLABORADORES.map(({ username }) => (
+                <a
+                  key={username}
+                  href={`https://github.com/${username}`}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  title={username}
+                  className='block transition-opacity hover:opacity-80'
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://github.com/${username}.png?size=80`}
+                    alt={username}
+                    width={40}
+                    height={40}
+                    className='rounded-full ring-2 ring-white'
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </footer>
     </>
