@@ -76,7 +76,7 @@ export function Header({
           <div className="flex min-w-0 items-center gap-2">
             <VenezuelanFlag />
             <Link href="/" className="truncate font-bold text-slate-900 transition-colors hover:text-brand-700">
-              Ayuda Terremoto Venezuela
+              Damnificados Terremoto Venezuela
             </Link>
           </div>
         </div>

@@ -17,7 +17,7 @@ export default function DesaparecidosPage() {
             ← Inicio
           </Link>
           <span className="text-sm font-bold text-brand-800">
-            Ayuda Terremoto Venezuela
+            Damnificados Terremoto Venezuela
           </span>
         </div>
       </header>
