@@ -12,11 +12,11 @@ import {
 } from "@/lib/dashboard-logic";
 import {
   CONDICION_VIVIENDA,
+  CONDICIONES_MEDICAS,
   DIAS_RESTANTES,
   DONDE_ESTA,
   ESTADO_CASO,
   NECESIDADES,
-  RELACION,
   SEVERIDAD_LESION,
   labelFor,
 } from "@/lib/constants";
@@ -45,9 +45,13 @@ export function DashboardCasos() {
     const data = await resp.json() as { casos: Record<string, unknown>[]; error?: string };
     if (!resp.ok) throw new Error(data.error ?? "No se pudieron cargar los casos");
     return data.casos.map((c) => {
-      for (const key of ["cedula","telefono","direccion","coordinador_id","notas_internas","telefono2","precision_gps","origen_ubicacion","nombre_refugio","es_voluntario","nombre_voluntario","telefono_voluntario","org_voluntario","updated_at"] as const) {
-        if (!(key in c)) c[key] = null;
+      for (const key of ["cedula","telefono","direccion","coordinador_id","notas_internas","telefono2","precision_gps","origen_ubicacion","nombre_refugio","es_voluntario","nombre_voluntario","telefono_voluntario","org_voluntario","updated_at","fuente","condiciones_medicas"] as const) {
+        if (!(key in c)) {
+          (c as Record<string, unknown>)[key] = key === "condiciones_medicas" ? [] : null;
+        }
       }
+      if (!("historial" in c)) (c as Record<string, unknown>).historial = [];
+      if (!("comentarios" in c)) (c as Record<string, unknown>).comentarios = [];
       return c as unknown as CasoDetail;
     });
   }
@@ -95,14 +99,14 @@ export function DashboardCasos() {
 
   function exportarCSV() {
     const headers = [
-      "Número de caso", "Nombre", "Apellido", "Estado", "Municipio", "Parroquia",
+      "Número de caso", "Nombre", "Estado", "Municipio", "Parroquia",
       "Sector", "Prioridad", "Estado del caso", "Atrapado", "Lesión",
-      "Necesidades", "Días de comida", "Tiene agua", "Dónde está",
-      "Niños", "Adultos", "Adultos mayores", "Con discapacidad", "Fecha de reporte",
+      "Necesidades", "Días de comida", "Tiene agua", "Dónde está", "Fuente",
+      "Fecha de reporte",
     ];
 
     const rows = visibles.map((c) => [
-      c.numero_caso, c.primer_nombre, c.primer_apellido,
+      c.numero_caso ?? "", c.nombre_completo,
       c.estado ?? "", c.municipio ?? "", c.parroquia ?? "", c.sector ?? "",
       String(c.prioridad), labelFor(ESTADO_CASO, c.estado_caso),
       c.atrapado_escombros ? "Sí" : "No",
@@ -110,8 +114,7 @@ export function DashboardCasos() {
       (c.necesidades ?? []).map((n) => labelFor(NECESIDADES, n)).join("; "),
       labelFor(DIAS_RESTANTES, c.dias_comida) || "",
       c.tiene_agua ? "Sí" : "No", labelFor(DONDE_ESTA, c.donde_esta) || "",
-      String(c.num_ninos ?? ""), String(c.num_adultos ?? ""),
-      String(c.num_ancianos ?? ""), String(c.num_discapacidad ?? ""),
+      c.fuente ?? "manual",
       new Date(c.created_at).toLocaleDateString("es-VE"),
     ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
 
@@ -356,32 +359,12 @@ function DetalleCasoPublico({
         <Bloque titulo="Salud">
           <Dato label="Lesión" value={labelFor(SEVERIDAD_LESION, caso.severidad_lesion)} />
           {caso.recibio_atencion != null && <Dato label="Recibió atención" value={caso.recibio_atencion ? "Sí" : "No"} />}
-          {caso.condiciones.length > 0 && (
+          {(caso.condiciones_medicas ?? []).length > 0 && (
             <div className="mt-1">
               <p className="font-semibold text-slate-800">Condiciones médicas</p>
-              {caso.condiciones.map((c) => (
-                <p key={c.id} className="mt-0.5 text-slate-600">
-                  {(c.condiciones ?? []).join(", ")}
-                  {c.requiere_medicacion && c.dias_medicacion && <span className="block text-xs text-slate-500">Medicación: {labelFor(DIAS_RESTANTES, c.dias_medicacion)}</span>}
-                </p>
-              ))}
-            </div>
-          )}
-        </Bloque>
-
-        <Bloque titulo="Grupo familiar">
-          <Dato label="Niños (0–17)" value={caso.num_ninos != null ? String(caso.num_ninos) : undefined} />
-          <Dato label="Adultos (18–64)" value={caso.num_adultos != null ? String(caso.num_adultos) : undefined} />
-          <Dato label="Adultos mayores (65+)" value={caso.num_ancianos != null ? String(caso.num_ancianos) : undefined} />
-          <Dato label="Personas con discapacidad" value={caso.num_discapacidad != null ? String(caso.num_discapacidad) : undefined} />
-          {caso.personas.length > 0 && (
-            <div className="mt-2 space-y-2">
-              <p className="font-semibold text-slate-800">Miembros del grupo</p>
-              {caso.personas.map((p) => (
-                <p key={p.id} className="text-sm text-slate-600">
-                  {p.nombre}{p.relacion && <> · {labelFor(RELACION, p.relacion)}</>}{p.esta_herido && <span className="text-red-600"> · Herido</span>}{p.severidad_lesion === "grave" && <span className="font-semibold text-red-700"> (grave)</span>}
-                </p>
-              ))}
+              <p className="mt-0.5 text-slate-600">
+                {(caso.condiciones_medicas ?? []).map((c) => labelFor(CONDICIONES_MEDICAS, c)).join(", ")}
+              </p>
             </div>
           )}
         </Bloque>

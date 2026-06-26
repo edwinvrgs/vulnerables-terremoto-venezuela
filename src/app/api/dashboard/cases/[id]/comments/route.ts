@@ -32,7 +32,8 @@ export async function POST(
   const supabase = createPublicClient();
 
   const { error } = await supabase.from("comentarios_casos").insert({
-    caso_id: id,
+    damnificado_id: id,
+    caso_id: null,
     nombre: parsed.data.nombre,
     contacto: parsed.data.contacto || null,
     comentario: parsed.data.comentario,
