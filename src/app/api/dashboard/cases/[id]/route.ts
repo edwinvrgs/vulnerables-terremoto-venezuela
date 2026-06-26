@@ -39,14 +39,14 @@ export async function PATCH(
   }
 
   const { data: actual, error: actualError } = await supabase
-    .from("casos")
+    .from("damnificados")
     .select("id, estado_caso, notas_internas")
     .eq("id", id)
     .single();
 
   if (actualError || !actual) {
     return NextResponse.json(
-      { error: actualError?.message ?? "Caso no encontrado" },
+      { error: actualError?.message ?? "Registro no encontrado" },
       { status: 404 },
     );
   }
@@ -67,13 +67,14 @@ export async function PATCH(
   }
 
   if (Object.keys(updates).length > 0) {
-    const { error } = await supabase.from("casos").update(updates).eq("id", id);
+    const { error } = await supabase.from("damnificados").update(updates).eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
   if (parsed.data.estado_caso || parsed.data.nota) {
     const { error } = await supabase.from("historial_estado").insert({
-      caso_id: id,
+      damnificado_id: id,
+      caso_id: null,
       estado: estadoParaHistorial ?? "pendiente",
       nota: parsed.data.nota || null,
       coordinador_id: user.id,

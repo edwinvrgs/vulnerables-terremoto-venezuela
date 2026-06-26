@@ -4,6 +4,112 @@ All notable changes to this project. Dates are in YYYY-MM-DD format.
 
 ---
 
+## 2026-06-26 — Damnificados model + search-first landing
+
+Full rework of the data model and the public-facing surfaces.
+
+### Added
+
+- **`damnificados` table** (migration `20260625000009`) — flat one-person-per-row
+  model replacing the `casos` + `personas_grupo` nesting. Key changes from the old
+  model: `nombre_completo` (single field, no first/last split), `condiciones_medicas
+  TEXT[]` (flat array, no child table), `fuente` (`manual` | `bot_api`),
+  `fuente_externa_id` + `fuente_externa_info` for bot API linkage. Priority trigger
+  recomputed from the row itself (no child-table joins). `historial_estado` and
+  `comentarios_casos` gain a `damnificado_id` FK column (existing `caso_id` kept for
+  backward compat; both may be NULL in the other). Old tables kept as a frozen
+  archive — no DROP.
+- **Data migration** (migration `20260625000010`) — `casos` → `damnificados`
+  (idempotent, `nombre_completo = TRIM(primer_nombre || ' ' || primer_apellido)`),
+  `personas_grupo` → individual `damnificados` rows (inherit parent location/situation,
+  `numero_caso = NULL`). Backfills `damnificado_id` on `historial_estado` and
+  `comentarios_casos`.
+- **`buscar_damnificados(p_q TEXT)` RPC** (migration `20260625000011`,
+  `SECURITY DEFINER`) — anon-accessible full-text search on `nombre_completo`,
+  `cedula`, `numero_caso`. Returns only the fields needed for search cards (no PII
+  like `telefono` or `direccion`). Required because RLS blocks anon `SELECT`
+  on `damnificados` directly.
+- **`obtener_damnificado_publico(UUID)` / `actualizar_damnificado_publico(UUID, JSONB)`
+  RPCs** — anon-accessible read + whitelisted-field update for the victim self-update
+  flow when arriving via a search-result link (`/actualizar?id=<uuid>`).
+- **`damnificados_publicos(p_busqueda TEXT)` RPC** — coordinator dashboard public
+  view (replaces `casos_publicos()`). Returns per-damnificado `historial` and
+  `comentarios` sub-arrays.
+- **`/api/buscar` route** (`GET ?q=&bot_page=`) — fans out in parallel to:
+  (1) Supabase via `buscar_damnificados` RPC; (2) the external found-people bot API
+  (`FOUND_PEOPLE_BOT_URL`, server-side only, `Authorization: Bearer EXTERNAL_API_SECRET`).
+  Bot responses are cached in-memory per page (5-minute TTL). Bot results are
+  cross-referenced against DB `fuente_externa_id` to mark records already registered.
+  Bot persona fields `location` + `notes` are combined into the display `relevantInfo`
+  string.
+- **`BuscadorDamnificados` component** — debounced search input (400 ms, min 2 chars),
+  AbortController for in-flight cancellation. Shows `ResultadoDB` cards (link to
+  `/actualizar?id=<uuid>`) and `ResultadoBotCard` cards ("Registrar persona" → `/registro?bot_id=…`
+  or "Ver registro" if already in DB). Always-visible "Registrar nueva persona" CTA.
+- **`/resumen` page** — server component (`revalidate = 60`). Receives the stats and
+  map data that previously lived on the landing page. Five accordion sections
+  (Personas afectadas, Situación crítica, Refugio y vivienda, Alimentación y recursos,
+  Salud) powered by a new lightweight `Acordeon` client component. Map below the
+  accordions.
+- **`RegistroSimplificado` component** — single-page form at `/registro` replacing
+  the six-step wizard. Required fields: `nombre_completo` + `donde_esta` only.
+  Optional expandable sections for Salud, Vivienda y recursos, and Notas. Reads
+  `?bot_id`, `?nombre`, `?info` query params and pre-populates form + shows a banner
+  when arriving from a bot search result. Submits via `enviarDamnificado()` to a new
+  `damnificados` insert path in `/api/submit`.
+- **New env vars** — `FOUND_PEOPLE_BOT_URL` (base URL, server-only) and
+  `EXTERNAL_API_SECRET` (Bearer token for the bot API, server-only; never
+  `NEXT_PUBLIC_`).
+
+### Changed
+
+- **Landing page (`/`)** — hero is now the `BuscadorDamnificados` widget. All stat
+  cards, bar charts, and the map removed (moved to `/resumen`). Kept: atrapados
+  alert banner, quick-stats strip (3 numbers + "Ver estadísticas completas →" link),
+  share/QR section. Nav: "Desaparecidos" removed, "Resumen" added.
+- **`/api/dashboard/cases`** and **`/api/dashboard/cases/[id]`** — query and update
+  `damnificados` instead of `casos`. Historial inserts use `damnificado_id: id,
+  caso_id: null`.
+- **`/api/dashboard/public-cases`** — calls `damnificados_publicos` RPC.
+- **Dashboard components** — `DashboardCasos` and `DashboardOperativo` updated to
+  use `nombre_completo` (single field), flat `condiciones_medicas: string[]`, and
+  `fuente` badge. "Grupo familiar" section removed everywhere. CSV export updated
+  (added `fuente`, removed group-count columns).
+- **`ActualizarForm`** — complete rewrite. Detects `?id=<uuid>` query param via
+  `useSearchParams()` and auto-fetches the damnificado, skipping the cedula + case
+  number lookup step. Edit form is now plain controlled inputs (no `PasoSituacion` /
+  `PasoGrupo` dependencies). Supports both id-based updates (new damnificados flow)
+  and the legacy cedula+numero_caso flow (existing casos). `/api/actualizar` gains a
+  `GET ?id=` handler and an id-based `PATCH { id, updates }` path.
+- **`/api/actualizar` route** — `GET ?id=<uuid>` fetches via
+  `obtener_damnificado_publico`; `PATCH` accepts either `{ id, updates }` (new) or
+  `{ cedula, numeroCaso, updates }` (legacy).
+
+### Fixed
+
+- **`historial_estado.caso_id` NOT NULL** — the column was not nullable, causing the
+  `trg_dam_historial_inicial` trigger to fail with a constraint violation when
+  inserting a damnificado row. Fixed by `ALTER TABLE historial_estado ALTER COLUMN
+  caso_id DROP NOT NULL` (also applied to `comentarios_casos.caso_id`). Added to
+  migration 000009; requires manual SQL execution on already-migrated instances.
+- **Anon search returning zero results** — the buscar route was doing a direct
+  `.from("damnificados").select(...)` which RLS silently blocked for anon users.
+  Fixed by switching to the `buscar_damnificados` SECURITY DEFINER RPC.
+- **Bot API field mapping** — route was referencing a `relevantInfo` field that
+  doesn't exist in the API response. Corrected to use `location` + `notes` fields
+  (matching the actual POST/GET schema) and combine them for display.
+
+### Removed
+
+- **`/desaparecidos` page** — now redirects 301 → `/` (proxy.ts). The lib file
+  (`src/lib/desaparecidos.ts`) is kept but the page is effectively retired.
+- **Multi-step registration wizard** (`RegistroWizard`, `PasoVictima`, `PasoGrupo`,
+  `PasoReportero`, `PasoSituacion`, `PasoUbicacion`, `PasoResumen`, `BloqueMedico`)
+  — replaced by `RegistroSimplificado`. Old components remain in the tree but are no
+  longer rendered.
+
+---
+
 ## 2026-06-25 — Dashboard: map view + data export
 
 ### Added

@@ -8,9 +8,8 @@ export type EstadoCaso =
 
 export type CasoDashboardBase = {
   id: string;
-  numero_caso: string;
-  primer_nombre: string;
-  primer_apellido: string;
+  numero_caso: string | null;
+  nombre_completo: string;
   cedula: string | null;
   telefono: string | null;
   estado: string | null;
@@ -29,6 +28,7 @@ export type CasoDashboardBase = {
   tiene_agua: boolean | null;
   created_at: string;
   coordinador_id: string | null;
+  fuente: string | null;
 };
 
 export type FiltrosDashboard = {
@@ -76,8 +76,7 @@ export function filtrarCasosDashboard<T extends CasoDashboardBase>(
       const texto = normalizar(
         [
           caso.numero_caso,
-          caso.primer_nombre,
-          caso.primer_apellido,
+          caso.nombre_completo,
           caso.cedula,
           caso.estado,
           caso.municipio,

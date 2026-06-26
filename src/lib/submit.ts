@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/client";
 import { generarNumeroCaso } from "@/lib/case-number";
 import { grupoEtario } from "@/lib/age";
 import { normalizeCedula } from "@/lib/schemas";
-import type { Medica, RegistroForm } from "@/lib/schemas";
+import type { Medica, RegistroForm, DamnificadoForm } from "@/lib/schemas";
 
 /**
  * Submission pipeline.
@@ -252,6 +252,97 @@ export async function flushPendingSubmissions(): Promise<number> {
   }
   writeQueue(remaining);
   return enviados;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Simplified damnificado submission                                           */
+/* -------------------------------------------------------------------------- */
+
+export type DamnificadoPreparado = {
+  numeroCaso: string;
+  row: Row;
+};
+
+/** Map the simplified form into a single damnificados row. */
+export function prepararDamnificado(form: DamnificadoForm): DamnificadoPreparado {
+  const id = crypto.randomUUID();
+  const numeroCaso = generarNumeroCaso();
+
+  const row: Row = {
+    id,
+    numero_caso: numeroCaso,
+    nombre_completo: form.nombre_completo.trim(),
+    cedula: orNull(form.cedula?.trim()),
+    telefono: orNull(form.telefono),
+    fecha_nacimiento: orNull(form.fecha_nacimiento),
+    sexo: orNull(form.sexo),
+
+    estado: orNull(form.estado),
+    municipio: orNull(form.municipio),
+    parroquia: orNull(form.parroquia),
+    sector: orNull(form.sector),
+    direccion: orNull(form.direccion),
+    lat: form.lat ?? null,
+    lng: form.lng ?? null,
+    precision_gps: form.precision_gps ?? null,
+    origen_ubicacion: orNull(form.origen_ubicacion),
+
+    donde_esta: form.donde_esta,
+    nombre_refugio: form.donde_esta === "refugio" ? orNull(form.nombre_refugio) : null,
+
+    atrapado_escombros: form.atrapado_escombros,
+    esta_herido: form.esta_herido,
+    severidad_lesion: form.esta_herido ? orNull(form.severidad_lesion) : null,
+    recibio_atencion: form.esta_herido ? form.recibio_atencion : null,
+    condiciones_medicas: form.condiciones_medicas,
+
+    condicion_vivienda: orNull(form.condicion_vivienda),
+    pct_dano: form.pct_dano ?? null,
+    dias_comida: orNull(form.dias_comida),
+    tiene_agua: form.tiene_agua,
+    tiene_electricidad: form.tiene_electricidad,
+    tiene_ropa: form.tiene_ropa,
+    necesidades: form.necesidades,
+    notas: orNull(form.notas),
+
+    es_voluntario: form.es_voluntario,
+    nombre_voluntario: form.es_voluntario ? orNull(form.nombre_voluntario) : null,
+    telefono_voluntario: form.es_voluntario ? orNull(form.telefono_voluntario) : null,
+    org_voluntario: form.es_voluntario ? orNull(form.org_voluntario) : null,
+
+    fuente: form.fuente,
+    fuente_externa_id: orNull(form.fuente_externa_id),
+    fuente_externa_info: form.fuente_externa_info ?? null,
+  };
+
+  return { numeroCaso, row };
+}
+
+export async function enviarDamnificado(
+  form: DamnificadoForm,
+  turnstileToken?: string,
+): Promise<ResultadoEnvio> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    // Queue as legacy format so flushPendingSubmissions can still handle it
+    const { numeroCaso } = prepararDamnificado(form);
+    return { numeroCaso, offline: true };
+  }
+
+  try {
+    const resp = await fetch("/api/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ damnificado: form, turnstileToken: turnstileToken ?? "" }),
+    });
+    if (!resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error ?? "Error al enviar el reporte");
+    }
+    const { numeroCaso } = (await resp.json()) as { numeroCaso: string };
+    return { numeroCaso, offline: false };
+  } catch (err) {
+    throw err instanceof Error ? err : new Error("Error al enviar el reporte");
+  }
 }
 
 /** Soft duplicate check by cédula (SECURITY DEFINER RPC; returns boolean). */

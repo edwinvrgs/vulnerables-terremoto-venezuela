@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { registroSchema } from "@/lib/schemas";
-import { prepararEnvio } from "@/lib/submit";
+import { registroSchema, damnificadoSchema } from "@/lib/schemas";
+import { prepararEnvio, prepararDamnificado } from "@/lib/submit";
 import { createPublicClient } from "@/lib/supabase/public";
 
 async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
@@ -30,9 +30,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
   }
 
-  const { form, turnstileToken } = body as Record<string, unknown>;
+  const { form, damnificado, turnstileToken } = body as Record<string, unknown>;
 
-  // Verify CAPTCHA (skipped in dev when secret key is not configured)
   if (process.env.TURNSTILE_SECRET_KEY) {
     if (typeof turnstileToken !== "string" || !turnstileToken) {
       return NextResponse.json({ error: "Verificación requerida" }, { status: 400 });
@@ -50,27 +49,43 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Re-validate form data server-side
-  const parsed = registroSchema.safeParse(form);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Datos del formulario inválidos" }, { status: 422 });
-  }
-
-  const prep = prepararEnvio(parsed.data);
   const supabase = createPublicClient();
 
-  const { error: e1 } = await supabase.from("casos").insert(prep.caso);
-  if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
-
-  if (prep.personas.length) {
-    const { error: e2 } = await supabase.from("personas_grupo").insert(prep.personas);
-    if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
+  // New simplified path: single damnificados row
+  if (damnificado !== undefined) {
+    const parsed = damnificadoSchema.safeParse(damnificado);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Datos del formulario inválidos" }, { status: 422 });
+    }
+    const { numeroCaso, row } = prepararDamnificado(parsed.data);
+    const { error } = await supabase.from("damnificados").insert(row);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ numeroCaso });
   }
 
-  if (prep.condiciones.length) {
-    const { error: e3 } = await supabase.from("condiciones_medicas").insert(prep.condiciones);
-    if (e3) return NextResponse.json({ error: e3.message }, { status: 500 });
+  // Legacy path: full registration form (casos + personas_grupo + condiciones_medicas)
+  if (form !== undefined) {
+    const parsed = registroSchema.safeParse(form);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Datos del formulario inválidos" }, { status: 422 });
+    }
+    const prep = prepararEnvio(parsed.data);
+
+    const { error: e1 } = await supabase.from("casos").insert(prep.caso);
+    if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
+
+    if (prep.personas.length) {
+      const { error: e2 } = await supabase.from("personas_grupo").insert(prep.personas);
+      if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
+    }
+
+    if (prep.condiciones.length) {
+      const { error: e3 } = await supabase.from("condiciones_medicas").insert(prep.condiciones);
+      if (e3) return NextResponse.json({ error: e3.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ numeroCaso: prep.numeroCaso });
   }
 
-  return NextResponse.json({ numeroCaso: prep.numeroCaso });
+  return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
 }
