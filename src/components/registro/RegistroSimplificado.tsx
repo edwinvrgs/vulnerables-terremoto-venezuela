@@ -5,7 +5,8 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSearchParams } from "next/navigation";
 import { Turnstile } from "@marsidev/react-turnstile";
-import { VENEZUELA } from "@/data/venezuela";
+import { VENEZUELA, ESTADOS, municipiosDe } from "@/data/venezuela";
+import { getDevicePosition, reverseGeocodePartes } from "@/lib/geocoding";
 import {
   CONDICIONES_MEDICAS,
   CONDICION_VIVIENDA,
@@ -96,6 +97,7 @@ export default function RegistroSimplificado() {
     watch,
     control,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<DamnificadoForm>({
     resolver: zodResolver(damnificadoSchema),
@@ -119,10 +121,57 @@ export default function RegistroSimplificado() {
   const estadoData = VENEZUELA.find((e) => e.estado === estadoSeleccionado);
   const municipios = estadoData?.municipios ?? [];
 
-  // Reset municipio when estado changes
+  // Only reset municipio if it no longer belongs to the newly selected estado.
   useEffect(() => {
-    setValue("municipio", "");
-  }, [estadoSeleccionado, setValue]);
+    const m = getValues("municipio");
+    if (m && !municipiosDe(estadoSeleccionado ?? "").includes(m)) {
+      setValue("municipio", "");
+    }
+  }, [estadoSeleccionado, getValues, setValue]);
+
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  function normalizarTexto(s: string) {
+    return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  }
+
+  async function usarGps() {
+    setGpsLoading(true);
+    setGpsError(null);
+    try {
+      const p = await getDevicePosition();
+      setValue("lat", p.lat, { shouldDirty: true });
+      setValue("lng", p.lng, { shouldDirty: true });
+      setValue("precision_gps", Math.round(p.accuracy), { shouldDirty: true });
+      setValue("origen_ubicacion", "gps", { shouldDirty: true });
+      const partes = await reverseGeocodePartes(p.lat, p.lng);
+      if (partes) {
+        if (partes.state) {
+          const estado = ESTADOS.find(
+            (e) => normalizarTexto(e) === normalizarTexto(partes.state!),
+          );
+          if (estado) {
+            setValue("estado", estado, { shouldDirty: true });
+            if (partes.municipio) {
+              const municipio = municipiosDe(estado).find(
+                (m) => normalizarTexto(m) === normalizarTexto(partes.municipio!),
+              );
+              if (municipio) setValue("municipio", municipio, { shouldDirty: true });
+            }
+          }
+        }
+        if (!getValues("direccion")?.trim()) {
+          const dir = partes.calleRef ?? partes.displayName;
+          if (dir) setValue("direccion", dir, { shouldDirty: true });
+        }
+      }
+    } catch {
+      setGpsError("No se pudo obtener tu ubicación. Activa el GPS e intenta de nuevo.");
+    } finally {
+      setGpsLoading(false);
+    }
+  }
 
   async function onSubmit(data: DamnificadoForm) {
     setEnviando(true);
@@ -232,6 +281,18 @@ export default function RegistroSimplificado() {
               className={inputClass}
             />
           </Field>
+        )}
+
+        <button
+          type="button"
+          onClick={usarGps}
+          disabled={gpsLoading}
+          className="w-full min-h-11 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+        >
+          {gpsLoading ? "Obteniendo ubicación…" : "📍 Usar mi ubicación actual (GPS)"}
+        </button>
+        {gpsError && (
+          <p className="text-xs font-medium text-red-600">{gpsError}</p>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">

@@ -65,6 +65,52 @@ export async function reverseGeocode(
   }
 }
 
+export type NominatimPartes = {
+  displayName: string;
+  /** Raw value of address.state from Nominatim — may need normalization to match ESTADOS. */
+  state?: string;
+  /** address.municipality ?? address.county ?? address.city ?? address.town */
+  municipio?: string;
+  /** Constructed from road + suburb/neighbourhood — suitable for the dirección field. */
+  calleRef?: string;
+};
+
+/** Reverse geocode coordinates and return structured address components. */
+export async function reverseGeocodePartes(
+  lat: number,
+  lng: number,
+  signal?: AbortSignal,
+): Promise<NominatimPartes | null> {
+  const url = `${GEOCODE_PROXY}?lat=${lat}&lon=${lng}`;
+  try {
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: {
+        state?: string;
+        municipality?: string;
+        county?: string;
+        city?: string;
+        town?: string;
+        suburb?: string;
+        neighbourhood?: string;
+        road?: string;
+      };
+    };
+    const addr = data.address ?? {};
+    const callePartes = [addr.road, addr.suburb, addr.neighbourhood].filter(Boolean);
+    return {
+      displayName: data.display_name ?? "",
+      state: addr.state,
+      municipio: addr.municipality ?? addr.county ?? addr.city ?? addr.town,
+      calleRef: callePartes.length > 0 ? callePartes.join(", ") : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export type DevicePosition = { lat: number; lng: number; accuracy: number };
 
 /** Request the device's GPS position. Resolves with accuracy in meters. */
