@@ -130,7 +130,48 @@ export default async function Home() {
               >
                 Ver estadísticas completas →
               </Link>
+            </div>
+          </div>
+        </section>
 
+        {/* Quick stats strip */}
+        <section className='border-t border-slate-100 bg-white'>
+          <div className='mx-auto max-w-6xl px-4 py-5'>
+            <div className='flex flex-col gap-3 mt-3'>
+              <a
+                href='https://venezuela.tiltely.com/'
+                target='_blank'
+                rel='noopener noreferrer'
+                className='flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm hover:bg-slate-100'
+              >
+                <div>
+                  <p className='font-semibold text-slate-800'>Información sobre el terremoto</p>
+                  <p className='text-xs text-slate-500'>Recursos, páginas de ayuda y más en venezuela.tiltely.com</p>
+                </div>
+                <span className='ml-3 shrink-0 text-slate-400'>→</span>
+              </a>
+              <div className='rounded-lg border border-purple-200 bg-purple-50/40 px-4 py-3 text-sm'>
+                <p className='font-semibold text-slate-800'>Bot de personas encontradas</p>
+                <p className='mt-0.5 text-xs text-slate-500'>Fuente de los reportes de hospitales y refugios que aparecen en la búsqueda</p>
+                <div className='mt-2 flex flex-wrap gap-3'>
+                  <a
+                    href='https://t.me/encontrados_ve_bot'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='text-xs font-semibold text-purple-700 hover:underline'
+                  >
+                    @encontrados_ve_bot en Telegram →
+                  </a>
+                  <a
+                    href='https://github.com/edwinvrgs/found-people-ve-bot'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='text-xs font-semibold text-slate-600 hover:underline'
+                  >
+                    Código fuente en GitHub →
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </section>

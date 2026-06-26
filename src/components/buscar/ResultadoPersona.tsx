@@ -84,6 +84,16 @@ export function ResultadoBotCard({ resultado }: { resultado: ResultadoBot }) {
             {resultado.relevantInfo && (
               <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{resultado.relevantInfo}</p>
             )}
+            {resultado.sourceUrl && (
+              <a
+                href={resultado.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-block text-xs text-purple-600 hover:underline"
+              >
+                Ver fuente →
+              </a>
+            )}
           </div>
         </div>
         <div className="mt-3">
@@ -106,6 +116,16 @@ export function ResultadoBotCard({ resultado }: { resultado: ResultadoBot }) {
           <h3 className="mt-1 text-base font-bold text-slate-900">{resultado.fullName}</h3>
           {resultado.relevantInfo && (
             <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{resultado.relevantInfo}</p>
+          )}
+          {resultado.sourceUrl && (
+            <a
+              href={resultado.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-xs text-purple-600 hover:underline"
+            >
+              Ver fuente →
+            </a>
           )}
         </div>
       </div>

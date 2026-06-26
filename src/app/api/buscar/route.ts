@@ -21,7 +21,7 @@ export type ResultadoBusqueda = {
 export type ResultadoBot = {
   id: string;
   fullName: string;
-  relevantInfo: string;   // built from location + notes
+  relevantInfo: string;
   sourceUrl: string | null;
   status: string | null;
   fuente_registro: "bot";
@@ -45,16 +45,16 @@ type BotPagePayload = {
 type BotPersona = {
   id: string;
   fullName: string;
-  location: string;
+  relevantInfo: string;
   sourceUrl: string | null;
-  notes: string | null;
   status: string | null;
 };
-const botCache = new Map<number, BotCache>();
+const botCache = new Map<string, BotCache>();
 const BOT_TTL_MS = 5 * 60 * 1000;
 
-async function fetchBotPage(page: number): Promise<BotPagePayload | null> {
-  const cached = botCache.get(page);
+async function fetchBotPage(q: string, page: number): Promise<BotPagePayload | null> {
+  const cacheKey = `${q}:${page}`;
+  const cached = botCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < BOT_TTL_MS) return cached.data;
 
   const botUrl = process.env.FOUND_PEOPLE_BOT_API_URL;
@@ -63,7 +63,7 @@ async function fetchBotPage(page: number): Promise<BotPagePayload | null> {
 
   try {
     const resp = await fetch(
-      `${botUrl}/api/v1/found-people?page=${page}&pageSize=10`,
+      `${botUrl}/api/v1/found-people?q=${encodeURIComponent(q)}&page=${page}&pageSize=10`,
       {
         headers: { Authorization: `Bearer ${botSecret}` },
         signal: AbortSignal.timeout(5000),
@@ -71,7 +71,7 @@ async function fetchBotPage(page: number): Promise<BotPagePayload | null> {
     );
     if (!resp.ok) {console.log(resp);return null;}
     const payload = (await resp.json()) as BotPagePayload;
-    botCache.set(page, { data: payload, ts: Date.now() });
+    botCache.set(cacheKey, { data: payload, ts: Date.now() });
     return payload;
   } catch {
     return null;
@@ -92,7 +92,7 @@ export async function GET(req: NextRequest) {
   // Fan out: Supabase RPC (SECURITY DEFINER, anon-safe) + bot API in parallel
   const [rpcResult, botResult] = await Promise.all([
     supabase.rpc("buscar_damnificados", { p_q: q }),
-    fetchBotPage(botPage),
+    fetchBotPage(q, botPage),
   ]);
 
   if (rpcResult.error) {
@@ -125,20 +125,13 @@ export async function GET(req: NextRequest) {
   let botPagination = null;
 
   if (botResult) {
-    const qNorm = q.toLowerCase();
-    // Filter bot results by name match (until the bot API adds a search param)
-    const matched = botResult.data.filter(
-      (p) => p.fullName.toLowerCase().includes(qNorm),
-    );
-    botRows = matched.map((p) => {
+    botRows = botResult.data.map((p) => {
       const yaRegistrado = registeredBotIds.has(p.id);
       const dbMatch = yaRegistrado ? dbRows.find((d) => d.fuente_externa_id === p.id) : null;
-      // Build a human-readable info string from location + optional notes
-      const relevantInfo = [p.location, p.notes].filter(Boolean).join(" · ");
       return {
         id: p.id,
         fullName: p.fullName,
-        relevantInfo,
+        relevantInfo: p.relevantInfo,
         sourceUrl: p.sourceUrl,
         status: p.status,
         fuente_registro: "bot" as const,
