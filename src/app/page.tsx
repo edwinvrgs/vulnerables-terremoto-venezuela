@@ -7,6 +7,15 @@ import { Header } from '@/components/Header'
 
 export const revalidate = 60
 
+const COLABORADORES = [
+  { username: 'jesusareyesv' },
+  { username: 'edwinvrgs' },
+  { username: 'ohernandezdev' },
+  { username: 'restropio-cmyk' },
+  { username: 'rjchirinos' },
+  { username: 'Vctorqui' },
+]
+
 export default async function Home() {
   const stats = await getEstadisticas()
 
@@ -130,7 +139,48 @@ export default async function Home() {
               >
                 Ver estadísticas completas →
               </Link>
+            </div>
+          </div>
+        </section>
 
+        {/* Quick stats strip */}
+        <section className='border-t border-slate-100 bg-white'>
+          <div className='mx-auto max-w-6xl px-4 py-5'>
+            <div className='flex flex-col gap-3 mt-3'>
+              <a
+                href='https://venezuela.tiltely.com/'
+                target='_blank'
+                rel='noopener noreferrer'
+                className='flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm hover:bg-slate-100'
+              >
+                <div>
+                  <p className='font-semibold text-slate-800'>Información sobre el terremoto</p>
+                  <p className='text-xs text-slate-500'>Recursos, páginas de ayuda y más en venezuela.tiltely.com</p>
+                </div>
+                <span className='ml-3 shrink-0 text-slate-400'>→</span>
+              </a>
+              <div className='rounded-lg border border-purple-200 bg-purple-50/40 px-4 py-3 text-sm'>
+                <p className='font-semibold text-slate-800'>Bot de personas encontradas</p>
+                <p className='mt-0.5 text-xs text-slate-500'>Fuente de los reportes de hospitales y refugios que aparecen en la búsqueda</p>
+                <div className='mt-2 flex flex-wrap gap-3'>
+                  <a
+                    href='https://t.me/encontrados_ve_bot'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='text-xs font-semibold text-purple-700 hover:underline'
+                  >
+                    @encontrados_ve_bot en Telegram →
+                  </a>
+                  <a
+                    href='https://github.com/edwinvrgs/found-people-ve-bot'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='text-xs font-semibold text-slate-600 hover:underline'
+                  >
+                    Código fuente en GitHub →
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -157,22 +207,50 @@ export default async function Home() {
       </main>
 
       <footer className='border-t border-slate-200 bg-slate-50'>
-        <div className='mx-auto max-w-6xl px-4 py-8 text-sm text-slate-500'>
-          <p>
-            Esta página pública no muestra información personal de las víctimas.
-          </p>
-          <p className='mt-2'>
-            Plataforma de ayuda independiente · Hecho con y para la comunidad.
-          </p>
-          <p className='mt-2'>
-            ¿Problemas o sugerencias?{' '}
-            <a
-              href='mailto:jesusareyesv.ve@gmail.com'
-              className='font-medium text-brand-700 hover:underline'
-            >
-              jesusareyesv.ve@gmail.com
-            </a>
-          </p>
+        <div className='mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-start sm:justify-between'>
+          <div>
+            <p>
+              Esta página pública no muestra información personal de las
+              víctimas.
+            </p>
+            <p className='mt-2'>
+              Plataforma de ayuda independiente · Hecho con y para la
+              comunidad.
+            </p>
+            <p className='mt-2'>
+              ¿Problemas o sugerencias?{' '}
+              <a
+                href='mailto:jesusareyesv.ve@gmail.com'
+                className='font-medium text-brand-700 hover:underline'
+              >
+                jesusareyesv.ve@gmail.com
+              </a>
+            </p>
+          </div>
+          <div className='shrink-0'>
+            <p className='mb-3 font-medium text-slate-600'>Colaboradores</p>
+            <div className='flex gap-2'>
+              {COLABORADORES.map(({ username }) => (
+                <a
+                  key={username}
+                  href={`https://github.com/${username}`}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  title={username}
+                  className='block transition-opacity hover:opacity-80'
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://github.com/${username}.png?size=80`}
+                    alt={username}
+                    width={40}
+                    height={40}
+                    className='rounded-full ring-2 ring-white'
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </footer>
     </>
