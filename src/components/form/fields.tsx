@@ -15,7 +15,7 @@ import type { Option } from "@/lib/constants";
 
 // text-base (16px) avoids iOS zoom-on-focus; min-h-11 = 44px tap target.
 export const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 min-h-11 focus:border-brand-500";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 min-h-11 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200";
 
 /** Read a nested error by dotted path (e.g. "grupo.personas.0.nombre"). */
 export function fieldError(

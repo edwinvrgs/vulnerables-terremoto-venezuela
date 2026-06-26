@@ -9,8 +9,7 @@ import {
 const base: CasoDashboardBase = {
   id: "1",
   numero_caso: "VEN-2026-AAAA1111",
-  primer_nombre: "Ana",
-  primer_apellido: "Perez",
+  nombre_completo: "Ana Perez",
   cedula: "V123",
   telefono: "0414",
   estado: "Lara",
@@ -29,6 +28,7 @@ const base: CasoDashboardBase = {
   tiene_agua: false,
   created_at: "2026-06-25T10:00:00.000Z",
   coordinador_id: null,
+  fuente: null,
 };
 
 test("ordena atrapados primero, luego prioridad descendente y fecha reciente", () => {
@@ -43,7 +43,7 @@ test("ordena atrapados primero, luego prioridad descendente y fecha reciente", (
 
 test("filtra por busqueda, estado, necesidad y casos sin coordenadas", () => {
   const casos: CasoDashboardBase[] = [
-    { ...base, id: "a", primer_nombre: "Maria", necesidades: ["agua"], lat: 10, lng: -66 },
+    { ...base, id: "a", nombre_completo: "Maria Perez", necesidades: ["agua"], lat: 10, lng: -66 },
     { ...base, id: "b", numero_caso: "VEN-2026-RESCATE", municipio: "Sucre", necesidades: ["medicamentos"] },
   ];
 

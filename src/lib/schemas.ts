@@ -54,36 +54,17 @@ export function normalizeCedula(v: string): string {
   return v.toUpperCase().replace(/-/g, "");
 }
 
-const cedulaRequired = z
-  .string()
-  .trim()
-  .min(1, "La cédula es obligatoria")
-  .refine((v) => cedulaRegex.test(v), "Formato inválido. Ej: V12345678");
-
 const cedulaOptional = z
   .string()
   .trim()
   .optional()
   .refine((v) => !v || cedulaRegex.test(v), "Formato inválido. Ej: V12345678");
 
-const telefonoRequired = z
-  .string()
-  .trim()
-  .min(7, "Ingresa un teléfono válido");
-
 const telefonoOptional = z
   .string()
   .trim()
   .optional()
   .refine((v) => !v || v.replace(/\D/g, "").length >= 7, "Teléfono inválido");
-
-const pastDateRequired = z
-  .string()
-  .min(1, "La fecha es obligatoria")
-  .refine((v) => {
-    const d = new Date(v);
-    return !Number.isNaN(d.getTime()) && d <= new Date();
-  }, "Fecha inválida");
 
 const pastDateOptional = z
   .string()
@@ -131,7 +112,13 @@ export type Medica = z.infer<typeof medicaSchema>;
 
 /** Reusable injury + chronic-condition block (shared by victim and members). */
 const saludRefine = (
-  data: { esta_herido: boolean; severidad_lesion?: string; tiene_condicion_cronica: boolean; medica: Medica },
+  data: {
+    esta_herido: boolean;
+    severidad_lesion?: string;
+    tiene_condicion_cronica: boolean;
+    medica: Medica;
+    inconsciente?: boolean;
+  },
   ctx: z.RefinementCtx,
 ) => {
   if (data.esta_herido && !data.severidad_lesion) {
@@ -141,7 +128,9 @@ const saludRefine = (
       message: "Indica la severidad de la lesión",
     });
   }
-  if (data.tiene_condicion_cronica && data.medica.condiciones.length === 0) {
+  // If the person is unconscious, whoever reports may not know their medical
+  // history — so we don't force the conditions list even if the toggle is on.
+  if (!data.inconsciente && data.tiene_condicion_cronica && data.medica.condiciones.length === 0) {
     ctx.addIssue({
       code: "custom",
       path: ["medica", "condiciones"],
@@ -162,13 +151,8 @@ export const reporterSchema = z
     org_voluntario: z.string().optional(),
   })
   .superRefine((r, ctx) => {
-    if (r.es_voluntario) {
-      if (!r.nombre_voluntario?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["nombre_voluntario"], message: "Tu nombre es obligatorio" });
-      }
-      if (!r.telefono_voluntario?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["telefono_voluntario"], message: "Tu teléfono es obligatorio" });
-      }
+    if (r.es_voluntario && !r.nombre_voluntario?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["nombre_voluntario"], message: "Indica cómo te pueden contactar" });
     }
   });
 
@@ -178,13 +162,19 @@ export const reporterSchema = z
 
 export const victimaSchema = z
   .object({
-    cedula: cedulaRequired,
+    // Free-text on purpose: in a disaster, relatives may only know a partial
+    // ID or none at all. We don't enforce the V-/E- format here.
+    cedula: z.string().trim().optional(),
     primer_nombre: z.string().trim().min(1, "El nombre es obligatorio"),
     primer_apellido: z.string().trim().min(1, "El apellido es obligatorio"),
-    telefono: telefonoRequired,
+    telefono: telefonoOptional,
     telefono2: telefonoOptional,
-    fecha_nacimiento: pastDateRequired,
-    sexo: requiredSelect(SEXO),
+    fecha_nacimiento: pastDateOptional,
+    sexo: optionalSelect(SEXO),
+    edad: z.number().int().min(0).max(130).optional(),
+    foto_url: z.string().optional(),
+    sin_contacto_desde: z.string().optional(),
+    inconsciente: z.boolean(),
     esta_herido: z.boolean(),
     severidad_lesion: optionalSelect(SEVERIDAD_LESION),
     recibio_atencion: z.boolean(),
@@ -198,11 +188,11 @@ export const victimaSchema = z
 /* -------------------------------------------------------------------------- */
 
 export const ubicacionSchema = z.object({
-  estado: z.string().min(1, "Selecciona un estado"),
-  municipio: z.string().min(1, "Selecciona un municipio"),
+  estado: z.string().optional(),
+  municipio: z.string().optional(),
   parroquia: z.string().optional(),
   sector: z.string().optional(),
-  direccion: z.string().optional(),
+  direccion: z.string().trim().min(1, "Indica la última ubicación vista"),
   lat: z.number().optional(),
   lng: z.number().optional(),
   precision_gps: z.number().optional(),
@@ -216,11 +206,11 @@ export const ubicacionSchema = z.object({
 export const situacionSchema = z
   .object({
     atrapado_escombros: z.boolean(),
-    donde_esta: requiredSelect(DONDE_ESTA),
+    donde_esta: optionalSelect(DONDE_ESTA),
     nombre_refugio: z.string().optional(),
-    condicion_vivienda: requiredSelect(CONDICION_VIVIENDA),
+    condicion_vivienda: optionalSelect(CONDICION_VIVIENDA),
     pct_dano: z.number().int().min(0).max(100).optional(),
-    dias_comida: requiredSelect(DIAS_RESTANTES),
+    dias_comida: optionalSelect(DIAS_RESTANTES),
     tiene_ropa: z.boolean(),
     tiene_agua: z.boolean(),
     tiene_electricidad: z.boolean(),
@@ -352,6 +342,10 @@ export const defaultRegistro: RegistroForm = {
     telefono2: "",
     fecha_nacimiento: "",
     sexo: "",
+    edad: undefined,
+    foto_url: "",
+    sin_contacto_desde: "",
+    inconsciente: false,
     esta_herido: false,
     severidad_lesion: "",
     recibio_atencion: false,
@@ -427,6 +421,114 @@ export const estructuraSchema = z
   });
 
 export type EstructuraForm = z.infer<typeof estructuraSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Simplified damnificado registration (new one-person-per-record flow)       */
+/* -------------------------------------------------------------------------- */
+
+export const damnificadoSchema = z
+  .object({
+    nombre_completo: z.string().trim().min(2, "El nombre es obligatorio"),
+    cedula: z.string().trim().optional(),
+    telefono: telefonoOptional,
+    fecha_nacimiento: pastDateOptional,
+    sexo: optionalSelect(SEXO),
+
+    // Location
+    estado: z.string().optional(),
+    municipio: z.string().optional(),
+    parroquia: z.string().optional(),
+    sector: z.string().optional(),
+    direccion: z.string().trim().optional(),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    precision_gps: z.number().optional(),
+    origen_ubicacion: z.enum(["gps", "geocodificada", "manual"]).optional(),
+
+    // Situation (required)
+    donde_esta: requiredSelect(DONDE_ESTA, "Indica dónde se encuentra la persona"),
+    nombre_refugio: z.string().optional(),
+
+    // Health (optional, expandable)
+    atrapado_escombros: z.boolean(),
+    esta_herido: z.boolean(),
+    severidad_lesion: optionalSelect(SEVERIDAD_LESION),
+    recibio_atencion: z.boolean(),
+    condiciones_medicas: multiSelect(CONDICIONES_MEDICAS),
+
+    // Secondary details (optional)
+    condicion_vivienda: optionalSelect(CONDICION_VIVIENDA),
+    pct_dano: z.number().int().min(0).max(100).optional(),
+    dias_comida: optionalSelect(DIAS_RESTANTES),
+    tiene_agua: z.boolean(),
+    tiene_electricidad: z.boolean(),
+    tiene_ropa: z.boolean(),
+    necesidades: multiSelect(NECESIDADES),
+    notas: z.string().optional(),
+
+    // Reporter (optional)
+    es_voluntario: z.boolean(),
+    nombre_voluntario: z.string().optional(),
+    telefono_voluntario: telefonoOptional,
+    org_voluntario: z.string().optional(),
+
+    // Bot API linkage (set when coming from bot search result)
+    fuente: z.enum(["manual", "bot_api"]),
+    fuente_externa_id: z.string().optional(),
+    fuente_externa_info: z.record(z.string(), z.unknown()).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.donde_esta === "refugio" && !d.nombre_refugio?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["nombre_refugio"], message: "Indica el nombre o dirección del refugio" });
+    }
+    if (d.esta_herido && !d.severidad_lesion) {
+      ctx.addIssue({ code: "custom", path: ["severidad_lesion"], message: "Indica la severidad de la lesión" });
+    }
+    if (d.es_voluntario && !d.nombre_voluntario?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["nombre_voluntario"], message: "Indica cómo te pueden contactar" });
+    }
+  });
+
+export type DamnificadoForm = z.infer<typeof damnificadoSchema>;
+
+export const defaultDamnificado: DamnificadoForm = {
+  nombre_completo: "",
+  cedula: "",
+  telefono: "",
+  fecha_nacimiento: "",
+  sexo: "",
+  estado: "",
+  municipio: "",
+  parroquia: "",
+  sector: "",
+  direccion: "",
+  lat: undefined,
+  lng: undefined,
+  precision_gps: undefined,
+  origen_ubicacion: undefined,
+  donde_esta: "",
+  nombre_refugio: "",
+  atrapado_escombros: false,
+  esta_herido: false,
+  severidad_lesion: "",
+  recibio_atencion: false,
+  condiciones_medicas: [],
+  condicion_vivienda: "",
+  pct_dano: undefined,
+  dias_comida: "",
+  tiene_agua: false,
+  tiene_electricidad: false,
+  tiene_ropa: false,
+  necesidades: [],
+  notas: "",
+  es_voluntario: false,
+  nombre_voluntario: "",
+  telefono_voluntario: "",
+  org_voluntario: "",
+  fuente: "manual",
+  fuente_externa_id: undefined,
+  fuente_externa_info: undefined,
+};
 
 export const defaultEstructura: EstructuraForm = {
   categoria: "",

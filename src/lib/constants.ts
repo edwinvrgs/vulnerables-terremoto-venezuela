@@ -28,6 +28,7 @@ export const DONDE_ESTA = [
   { value: "refugio", label: "En un refugio" },
   { value: "calle", label: "En la calle" },
   { value: "familiar", label: "En casa de un familiar" },
+  { value: "hospital", label: "En un hospital" },
   { value: "otro", label: "Otro" },
 ] as const satisfies readonly Option[];
 export type DondeEsta = Values<typeof DONDE_ESTA>;
