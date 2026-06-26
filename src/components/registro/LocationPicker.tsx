@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
-import { geocodeDireccion, getDevicePosition } from "@/lib/geocoding";
+import { geocodeDireccion, getDevicePosition, reverseGeocodePartes } from "@/lib/geocoding";
+import { ESTADOS, municipiosDe } from "@/data/venezuela";
 import type { OrigenUbicacion } from "@/lib/constants";
 
 const MapPicker = dynamic(() => import("./MapPicker"), {
@@ -23,6 +24,20 @@ const ORIGEN_LABEL: Record<OrigenUbicacion, string> = {
 
 export function LocationPicker() {
   const { control, setValue, getValues } = useFormContext();
+
+  function normalizarTexto(s: string) {
+    return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  }
+
+  function matchEstado(nominatimState: string): string | undefined {
+    const norm = normalizarTexto(nominatimState);
+    return ESTADOS.find((e) => normalizarTexto(e) === norm);
+  }
+
+  function matchMunicipio(estado: string, nominatimMunicipio: string): string | undefined {
+    const norm = normalizarTexto(nominatimMunicipio);
+    return municipiosDe(estado).find((m) => normalizarTexto(m) === norm);
+  }
   const lat = useWatch({ control, name: "ubicacion.lat" }) as number | undefined;
   const lng = useWatch({ control, name: "ubicacion.lng" }) as number | undefined;
   const precision = useWatch({ control, name: "ubicacion.precision_gps" }) as
@@ -52,6 +67,25 @@ export function LocationPicker() {
     try {
       const p = await getDevicePosition();
       setPos(p.lat, p.lng, { precision: Math.round(p.accuracy), origen: "gps" });
+      const partes = await reverseGeocodePartes(p.lat, p.lng);
+      if (partes) {
+        if (partes.state) {
+          const estado = matchEstado(partes.state);
+          if (estado) {
+            setValue("ubicacion.estado", estado, { shouldDirty: true });
+            if (partes.municipio) {
+              const municipio = matchMunicipio(estado, partes.municipio);
+              if (municipio) {
+                setValue("ubicacion.municipio", municipio, { shouldDirty: true });
+              }
+            }
+          }
+        }
+        if (!getValues("ubicacion.direccion")?.trim()) {
+          const dir = partes.calleRef ?? partes.displayName;
+          if (dir) setValue("ubicacion.direccion", dir, { shouldDirty: true });
+        }
+      }
     } catch {
       setMensaje(
         "No se pudo obtener tu ubicación. Activa el GPS o marca el punto en el mapa.",
