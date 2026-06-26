@@ -1,6 +1,6 @@
 /**
  * Canonical option sets for the platform. The `value` strings are the slugs
- * stored in Postgres (see supabase/schema.sql) — keep them in sync. `label`
+ * expected by the legacy form payload. `label`
  * is the Spanish text shown to users. Everything user-facing is Spanish.
  */
 

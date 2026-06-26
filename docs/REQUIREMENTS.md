@@ -246,7 +246,7 @@ Score 0–100 based on weighted factors:
 - Multilingual support (v2)
 - Native mobile apps (iOS/Android) — PWA is sufficient for v1
 - Confirmation messages (WhatsApp Business API or SMS) — deferred; no strategy defined yet. When revisited, evaluate WhatsApp Business API (Meta) vs. SMS via Twilio/vonage as alternatives.
-- **Damage photo uploads** — photo evidence of housing damage is deferred to v2. Housing condition and estimated damage % are already captured in the form; photos will be added later (up to 3 compressed images uploaded to Supabase Storage).
+- **Damage photo uploads** — photo evidence of housing damage is deferred to v2. Housing condition and estimated damage % are already captured in the form; photos will be added later (up to 3 compressed images uploaded to the selected storage backend).
 
 ---
 
@@ -254,7 +254,7 @@ Score 0–100 based on weighted factors:
 
 - **Operator:** Independent project (no NGO affiliation at launch). Goal is to reach MVP quickly, release via social media, and attract NGO/government partnerships afterward.
 - **Coordinator access:** Admin-approved only. The super-admin (project owner) reviews and approves each coordinator request manually.
-- **Hosting:** Free tier initially — target Vercel (frontend) + Supabase (database + auth) or equivalent. Must be re-evaluatable if traffic spikes require paid tiers.
+- **Hosting:** Free tier initially — target Vercel (frontend) + a selected database/auth backend. Must be re-evaluatable if traffic spikes require paid tiers.
 - **Data export formats:** CSV and GeoJSON are sufficient for v1. No partner-specific schemas required yet.
 - **NGO/government integration:** Out of scope for v1; design data model with clean export in mind so it can be added later without schema changes.
 

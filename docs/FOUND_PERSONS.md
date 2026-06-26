@@ -10,7 +10,6 @@ La fuente canónica es el bot:
 - Ingesta privada del bot: `POST https://bot-production-ed0b.up.railway.app/api/ingest`
 - Base de datos del bot: Railway Postgres
 
-Este módulo no usa Supabase para personas encontradas.
 
 ## Modelo público
 

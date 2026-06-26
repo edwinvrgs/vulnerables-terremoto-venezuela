@@ -1,16 +1,12 @@
-import { createClient } from "@/lib/supabase/client";
 import { generarNumeroCaso } from "@/lib/case-number";
 import { grupoEtario } from "@/lib/age";
 import { normalizeCedula } from "@/lib/schemas";
 import type { Medica, RegistroForm } from "@/lib/schemas";
 
 /**
- * Submission pipeline.
- *
- * RLS lets the anon role INSERT but never SELECT `casos`, so we cannot read the
- * generated id back via `.insert().select()`. Instead we generate all primary
- * keys client-side (crypto.randomUUID) and pass them in, so child rows
- * (personas_grupo, condiciones_medicas) can reference them without a round-trip.
+ * Submission preparation pipeline. Persistence is currently disabled until a
+ * new backend is selected, but the form still prepares a stable case number and
+ * payload so offline UX can preserve the user's work.
  */
 
 const PENDING_KEY = "pending_submissions_v1";
@@ -136,26 +132,10 @@ export function prepararEnvio(form: RegistroForm): EnvioPreparado {
   return { numeroCaso, caso, personas, condiciones };
 }
 
-/** Perform the actual inserts. Throws on any database error. */
+/** Persisting reports is currently disabled; the legacy database backend was removed. */
 async function insertar(prep: EnvioPreparado): Promise<void> {
-  const supabase = createClient();
-
-  const { error: e1 } = await supabase.from("casos").insert(prep.caso);
-  if (e1) throw new Error(e1.message);
-
-  if (prep.personas.length) {
-    const { error: e2 } = await supabase
-      .from("personas_grupo")
-      .insert(prep.personas);
-    if (e2) throw new Error(e2.message);
-  }
-
-  if (prep.condiciones.length) {
-    const { error: e3 } = await supabase
-      .from("condiciones_medicas")
-      .insert(prep.condiciones);
-    if (e3) throw new Error(e3.message);
-  }
+  void prep;
+  throw new Error("El registro en línea no está disponible en este momento");
 }
 
 /* ----------------------------- offline queue ------------------------------ */
@@ -192,9 +172,9 @@ export type ResultadoEnvio = {
 
 /**
  * Submit a validated report. When online, goes through /api/submit which
- * verifies the Turnstile CAPTCHA server-side before inserting. If the device is
+ * verifies the Turnstile CAPTCHA server-side before persisting. If the device is
  * offline (or the network fails), the prepared rows are queued in localStorage
- * and flushed directly when connectivity returns.
+ * and retried when connectivity returns.
  */
 export async function enviarReporte(
   form: RegistroForm,
@@ -248,16 +228,8 @@ export async function flushPendingSubmissions(): Promise<number> {
   return enviados;
 }
 
-/** Soft duplicate check by cédula (SECURITY DEFINER RPC; returns boolean). */
+/** Soft duplicate check disabled while there is no persistence backend. */
 export async function existeCedula(cedula: string): Promise<boolean> {
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase.rpc("existe_cedula", {
-      p_cedula: cedula,
-    });
-    if (error) return false;
-    return Boolean(data);
-  } catch {
-    return false;
-  }
+  void cedula;
+  return false;
 }

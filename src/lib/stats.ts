@@ -1,6 +1,3 @@
-import { createPublicClient } from "@/lib/supabase/public";
-
-/** Shape returned by the `estadisticas_publicas()` SQL function (zero PII). */
 export type EstadisticasPublicas = {
   total_reportes: number;
   personas_afectadas: number;
@@ -20,7 +17,6 @@ export type EstadisticasPublicas = {
   actualizado: string;
 };
 
-/** One aggregated map point from `mapa_agregado()` (coordinates coarsened). */
 export type MapaPunto = {
   estado: string | null;
   municipio: string | null;
@@ -52,38 +48,10 @@ const EMPTY: EstadisticasPublicas = {
   actualizado: new Date().toISOString(),
 };
 
-/**
- * Read public headline stats. Returns zeros (never throws) if the schema isn't
- * applied yet or Supabase is unreachable, so the landing page always renders.
- */
 export async function getEstadisticas(): Promise<EstadisticasPublicas> {
-  try {
-    const supabase = createPublicClient();
-    const { data, error } = await supabase.rpc("estadisticas_publicas");
-    if (error || !data) {
-      if (error) console.error("estadisticas_publicas:", error.message);
-      return EMPTY;
-    }
-    return { ...EMPTY, ...(data as EstadisticasPublicas) };
-  } catch (e) {
-    console.error("estadisticas_publicas threw:", e);
-    return EMPTY;
-  }
+  return EMPTY;
 }
 
 export async function getMapa(): Promise<MapaPunto[]> {
-  try {
-    const supabase = createPublicClient();
-    const { data, error } = await supabase.rpc("mapa_agregado");
-    if (error || !data) {
-      if (error) console.error("mapa_agregado:", error.message);
-      return [];
-    }
-    return (data as MapaPunto[]).filter(
-      (p) => typeof p.lat === "number" && typeof p.lng === "number",
-    );
-  } catch (e) {
-    console.error("mapa_agregado threw:", e);
-    return [];
-  }
+  return [];
 }
