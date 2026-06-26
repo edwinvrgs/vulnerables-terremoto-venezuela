@@ -3,6 +3,7 @@ import { getEstadisticas, getMapa } from "@/lib/stats";
 import { StatCard } from "@/components/landing/StatCard";
 import { BarList, type BarItem } from "@/components/landing/BarList";
 import { Acordeon } from "@/components/landing/Acordeon";
+import { Header } from "@/components/Header";
 import MapaPublicoLazy from "@/components/mapa/MapaPublicoLazy";
 import {
   CONDICIONES_MEDICAS,
@@ -32,35 +33,9 @@ export default async function ResumenPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="font-bold text-brand-800">
-            Ayuda Terremoto Venezuela
-          </Link>
-          <nav className="flex items-center gap-2">
-            <Link
-              href="/dashboard"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Casos activos
-            </Link>
-            <Link
-              href="/estructuras"
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-            >
-              Mapa de daños
-            </Link>
-            <Link
-              href="/registro"
-              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-            >
-              Registrar
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main id="contenido" className="mx-auto max-w-6xl px-4 py-8">
         <div className="mb-6">
           <Link href="/" className="text-sm font-semibold text-brand-700 hover:underline">
             ← Inicio
@@ -74,9 +49,9 @@ export default async function ResumenPage() {
         <div className="space-y-3">
           <Acordeon titulo="Personas afectadas" defaultOpen>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <StatCard label="Reportes totales" value={nf(stats.total_reportes)} />
-              <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} />
-              <StatCard label="En refugios" value={nf(stats.en_refugio)} />
+              <StatCard label="Reportes totales" value={nf(stats.total_reportes)} type="reportes" />
+              <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} type="afectadas" />
+              <StatCard label="En refugios" value={nf(stats.en_refugio)} type="refugio" />
             </div>
           </Acordeon>
 
@@ -90,20 +65,20 @@ export default async function ResumenPage() {
               </div>
             )}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <StatCard label="Atrapados bajo escombros" value={nf(stats.atrapados)} accent="text-critica" />
-              <StatCard label="En la calle" value={nf(stats.en_calle)} accent="text-urgente" />
-              <StatCard label="Casos médicos críticos" value={nf(stats.casos_medicos_criticos)} accent="text-critica" />
-              <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} accent="text-critica" />
-              <StatCard label="Niños afectados" value={nf(stats.ninos_afectados)} />
-              <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} />
-              <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} />
+              <StatCard label="Atrapados bajo escombros" value={nf(stats.atrapados)} type="atrapados" accent="text-critica" />
+              <StatCard label="En la calle" value={nf(stats.en_calle)} type="calle" accent="text-urgente" />
+              <StatCard label="Casos médicos críticos" value={nf(stats.casos_medicos_criticos)} type="medicos" accent="text-critica" />
+              <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} type="heridos" accent="text-critica" />
+              <StatCard label="Niños afectados" value={nf(stats.ninos_afectados)} type="ninos" />
+              <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} type="ancianos" />
+              <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} type="discapacidad" />
             </div>
           </Acordeon>
 
           <Acordeon titulo="Refugio y vivienda">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="grid grid-cols-1 gap-4">
-                <StatCard label="En refugios" value={nf(stats.en_refugio)} />
+                <StatCard label="En refugios" value={nf(stats.en_refugio)} type="refugio" />
               </div>
               <BarList
                 title="Daño en viviendas"

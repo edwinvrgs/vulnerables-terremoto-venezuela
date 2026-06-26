@@ -5,11 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import MapaEstructurasLazy from "@/components/estructuras/MapaEstructurasLazy";
 import { EstructuraCard } from "@/components/estructuras/EstructuraCard";
 import { CATEGORIA_ESTRUCTURA } from "@/lib/constants";
+import { Header } from "@/components/Header";
 import { listarEstructuras, type Estructura } from "@/lib/estructuras";
 import {
   CATEGORY_ICON,
   IconAlert,
-  IconArrowLeft,
   IconPin,
   IconSearch,
   IconX,
@@ -281,56 +281,33 @@ export default function EstructurasPage() {
 
   return (
     <div className="flex h-[100dvh] flex-col">
-      <header className="z-30 flex-none border-b border-slate-200 bg-white">
-        <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="flex items-center gap-2 font-bold text-brand-800">
-            <IconArrowLeft size={18} className="text-slate-400" />
-            Ayuda Terremoto Venezuela
-          </Link>
-          <nav className="flex items-center gap-1 sm:gap-2">
-            <Link
-              href="/"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:inline-flex"
-            >
-              Inicio
-            </Link>
-            <Link
-              href="/registro"
-              className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 sm:inline-flex"
-            >
-              Reportar víctima
-            </Link>
-            <Link
-              href="/estructuras/reportar"
-              className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 hover:shadow-md active:scale-95"
-            >
-              <IconPin size={16} />
-              <span className="hidden sm:inline">Reportar daño</span>
-              <span className="sm:hidden">Reportar</span>
-            </Link>
-          </nav>
-        </div>
+      <Header
+        backHref="/"
+        actionHref="/estructuras/reportar"
+        actionLabel="Reportar daño"
+        actionLabelMobile="Reportar daño"
+        actionIcon={<IconPin size={16} />}
+      />
 
-        {/* toggle Lista / Mapa — solo móvil */}
-        <div className="flex border-t border-slate-200 lg:hidden" role="tablist" aria-label="Vista">
-          {(["lista", "mapa"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={vista === v}
-              onClick={() => setVista(v)}
-              className={`flex-1 cursor-pointer py-2.5 text-sm font-semibold transition-colors ${
-                vista === v
-                  ? "border-b-2 border-brand-600 text-brand-700"
-                  : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              {v === "lista" ? `Lista${estado === "listo" ? ` (${visibles.length})` : ""}` : "Mapa"}
-            </button>
-          ))}
-        </div>
-      </header>
+      {/* toggle Lista / Mapa — solo móvil */}
+      <div className="flex border-b border-slate-200 lg:hidden bg-white z-10 flex-none" role="tablist" aria-label="Vista">
+        {(["lista", "mapa"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={vista === v}
+            onClick={() => setVista(v)}
+            className={`flex-1 cursor-pointer py-2.5 text-sm font-semibold transition-colors ${
+              vista === v
+                ? "border-b-2 border-brand-600 text-brand-700"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {v === "lista" ? `Lista${estado === "listo" ? ` (${visibles.length})` : ""}` : "Mapa"}
+          </button>
+        ))}
+      </div>
 
       <div className="flex min-h-0 flex-1 lg:flex-row">
         {/* sidebar (desktop) / pane Lista (móvil) */}
