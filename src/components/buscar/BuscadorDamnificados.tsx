@@ -104,6 +104,12 @@ export default function BuscadorDamnificados() {
             <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
           )}
 
+          {result?.db_error && (
+            <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+              Error en la base de datos: {result.db_error}
+            </p>
+          )}
+
           {!loading && !error && !hasResults && (
             <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
               No se encontraron resultados para <strong>&ldquo;{query}&rdquo;</strong>.

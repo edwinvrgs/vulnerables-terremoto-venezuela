@@ -33,6 +33,7 @@ export type BuscarResponse = {
   db: ResultadoBusqueda[];
   bot: ResultadoBot[];
   bot_pagination: { page: number; pageSize: number; total: number; totalPages: number } | null;
+  db_error?: string;
 };
 
 // Simple in-memory page cache for bot API results (5-minute TTL per page)
@@ -94,6 +95,10 @@ export async function GET(req: NextRequest) {
     fetchBotPage(botPage),
   ]);
 
+  if (rpcResult.error) {
+    console.error("[buscar] RPC error:", rpcResult.error.message);
+  }
+
   const dbRows: ResultadoBusqueda[] = ((rpcResult.data as Record<string, unknown>[] | null) ?? []).map(
     (r) => ({
       id: r.id as string,
@@ -148,5 +153,6 @@ export async function GET(req: NextRequest) {
     db: dbRows,
     bot: botRows,
     bot_pagination: botPagination,
+    ...(rpcResult.error ? { db_error: rpcResult.error.message } : {}),
   });
 }
