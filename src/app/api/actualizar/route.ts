@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { normalizeCedula } from "@/lib/schemas";
+import { turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
 
 const ALLOWED_KEYS = [
   "telefono", "atrapado_escombros", "donde_esta", "nombre_refugio",
@@ -58,7 +59,24 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
   }
 
-  const { id, cedula, numeroCaso, updates } = (body ?? {}) as Record<string, unknown>;
+  const { id, cedula, numeroCaso, updates, turnstileToken } = (body ?? {}) as Record<string, unknown>;
+
+  if (turnstileEnabled) {
+    if (typeof turnstileToken !== "string" || !turnstileToken) {
+      return NextResponse.json({ error: "Verificación requerida" }, { status: 400 });
+    }
+    const ip =
+      req.headers.get("cf-connecting-ip") ??
+      req.headers.get("x-forwarded-for") ??
+      "";
+    const valid = await verifyTurnstile(turnstileToken, ip);
+    if (!valid) {
+      return NextResponse.json(
+        { error: "Verificación fallida. Por favor intenta de nuevo." },
+        { status: 400 },
+      );
+    }
+  }
 
   if (typeof id === "string" && id) {
     // New path: update damnificados by UUID

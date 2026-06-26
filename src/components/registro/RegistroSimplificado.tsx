@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSearchParams } from "next/navigation";
+import { Turnstile } from "@marsidev/react-turnstile";
 import { VENEZUELA } from "@/data/venezuela";
 import {
   CONDICIONES_MEDICAS,
@@ -80,6 +81,10 @@ export default function RegistroSimplificado() {
   const [confirmacion, setConfirmacion] = useState<{ numeroCaso: string; offline: boolean } | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState("");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const captchaReady = !turnstileSiteKey || !!captchaToken;
 
   const botId = searchParams.get("bot_id");
   const botNombre = searchParams.get("nombre");
@@ -123,7 +128,7 @@ export default function RegistroSimplificado() {
     setEnviando(true);
     setErrorEnvio("");
     try {
-      const result = await enviarDamnificado(data);
+      const result = await enviarDamnificado(data, captchaToken ?? undefined);
       setConfirmacion(result);
     } catch (e) {
       setErrorEnvio(e instanceof Error ? e.message : "Error al enviar. Intenta de nuevo.");
@@ -542,9 +547,20 @@ export default function RegistroSimplificado() {
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{errorEnvio}</p>
       )}
 
+      {turnstileSiteKey && (
+        <div className="flex justify-center">
+          <Turnstile
+            siteKey={turnstileSiteKey}
+            onSuccess={setCaptchaToken}
+            onError={() => setCaptchaToken(null)}
+            onExpire={() => setCaptchaToken(null)}
+          />
+        </div>
+      )}
+
       <button
         type="submit"
-        disabled={enviando}
+        disabled={enviando || !captchaReady}
         className="w-full min-h-14 rounded-xl bg-brand-600 px-6 py-4 text-base font-bold text-white shadow hover:bg-brand-700 disabled:opacity-60"
       >
         {enviando ? "Enviando…" : "Registrar damnificado"}

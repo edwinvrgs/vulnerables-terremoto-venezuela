@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Turnstile } from "@marsidev/react-turnstile";
 import {
   CONDICION_VIVIENDA,
   DIAS_RESTANTES,
@@ -54,6 +55,10 @@ export function ActualizarForm() {
   const [campos, setCampos] = useState<DamnificadoCampos>({});
   const [enviando, setEnviando] = useState(false);
   const [enviarError, setEnviarError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const captchaReady = !turnstileSiteKey || !!captchaToken;
 
   useEffect(() => {
     if (!idParam) return;
@@ -151,17 +156,18 @@ export function ActualizarForm() {
       };
 
       let resp: Response;
+      const turnstileToken = captchaToken ?? "";
       if (recordId && idParam) {
         resp = await fetch("/api/actualizar", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: recordId, updates }),
+          body: JSON.stringify({ id: recordId, updates, turnstileToken }),
         });
       } else {
         resp = await fetch("/api/actualizar", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cedula: cedula.trim(), numeroCaso: numeroCaso.trim(), updates }),
+          body: JSON.stringify({ cedula: cedula.trim(), numeroCaso: numeroCaso.trim(), updates, turnstileToken }),
         });
       }
       const result = (await resp.json()) as { ok?: boolean; error?: string };
@@ -369,17 +375,28 @@ export function ActualizarForm() {
           </p>
         )}
 
+        {turnstileSiteKey && (
+          <div className="flex justify-center">
+            <Turnstile
+              siteKey={turnstileSiteKey}
+              onSuccess={setCaptchaToken}
+              onError={() => setCaptchaToken(null)}
+              onExpire={() => setCaptchaToken(null)}
+            />
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => { setFase("buscar"); setEnviarError(null); }}
+            onClick={() => { setFase("buscar"); setEnviarError(null); setCaptchaToken(null); }}
             className="min-h-11 rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Atrás
           </button>
           <button
             type="submit"
-            disabled={enviando}
+            disabled={enviando || !captchaReady}
             className="min-h-11 rounded-lg bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
             {enviando ? "Guardando…" : "Guardar cambios"}
