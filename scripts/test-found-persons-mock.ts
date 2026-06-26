@@ -4,6 +4,9 @@ import { searchFoundPersonCandidates } from "../src/lib/found-persons/search-pro
 async function main() {
   const originalFetch = globalThis.fetch;
   process.env.SOCIALCRAWL_API_KEY = "test_socialcrawl_key";
+  process.env.TILTELY_VENEZUELA_TE_BUSCA_PAGES = "1";
+  process.env.TILTELY_DESAPARECIDOS_API_PAGES = "1";
+  process.env.TILTELY_ENCUENTRALOS_API_PAGES = "1";
 
   globalThis.fetch = async (input) => {
     const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -21,6 +24,48 @@ async function main() {
             },
           }],
         },
+      });
+    }
+
+    if (url.hostname === "venezuela.tiltely.com") {
+      return new Response(`<a href="https://venezuelatebusca.com/">Venezuela Te Busca</a><a href="https://desaparecidosterremotovenezuela.com/">Desaparecidos Terremoto</a><a href="https://encuentralos.tecnosoft.dev/">Encuéntralos</a>`, { status: 200, headers: { "content-type": "text/html" } });
+    }
+
+    if (url.hostname === "venezuelatebusca.com") {
+      return new Response(`Registro de personas Registrar persona Localizada Ana Victoria Rojas 22 años - femenino La Guaira 25 jun. 2026, 8:00 p. m. Cargar más`, { status: 200, headers: { "content-type": "text/html" } });
+    }
+
+    if (url.hostname === "desaparecidos-terremoto-api.theempire.tech" && url.pathname === "/api/personas") {
+      return jsonResponse({
+        items: [{
+          id: "p-found-1",
+          nombre: "Carlos Rafael Mendoza",
+          edad: 41,
+          ubicacion: "Hospital Periférico de Catia",
+          fecha: "2026-06-24",
+          descripcion: "Ingresado estable",
+          estado: "localizado",
+          localizadoPor: "Voluntaria",
+          localizadoRelacion: "Equipo ciudadano",
+          localizadoNota: "Confirmado en centro médico",
+          updatedAt: 1782439799354,
+        }],
+        totalPages: 1,
+      });
+    }
+
+    if (url.hostname === "encuentralos.tecnosoft.dev" && url.pathname === "/api/personas") {
+      return jsonResponse({
+        items: [{
+          id: "e-found-1",
+          nombre: "Luisa Fernanda Torres",
+          edad: 33,
+          ubicacion: "Refugio Caribe",
+          fecha: "2026-06-24",
+          estado: "localizado",
+          localizadoNota: "Localizada con familiares",
+        }],
+        totalPages: 1,
       });
     }
 
@@ -46,13 +91,19 @@ async function main() {
   try {
     const result = await searchFoundPersonCandidates(1);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.candidates.length, 3);
+    assert.equal(result.candidates.length, 6);
 
     const socialCandidate = result.candidates.find((candidate) => candidate.raw?.provider === "socialcrawl");
     assert.ok(socialCandidate);
     assert.equal(socialCandidate.fullName, "Maria Perez");
     assert.equal(socialCandidate.sourceUrl, "https://www.tiktok.com/@rescate/video/123?utm_source=test");
     assert.match(socialCandidate.relevantInfo ?? "", /La Carlota/);
+
+    const tiltelyCandidates = result.candidates.filter((candidate) => candidate.raw?.provider === "tiltely");
+    assert.equal(tiltelyCandidates.length, 3);
+    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Ana Victoria Rojas"));
+    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Carlos Rafael Mendoza"));
+    assert.ok(tiltelyCandidates.some((candidate) => candidate.fullName === "Luisa Fernanda Torres"));
 
     const ocrCandidates = result.candidates.filter((candidate) => candidate.raw?.provider === "github_ocr");
     assert.equal(ocrCandidates.length, 2);

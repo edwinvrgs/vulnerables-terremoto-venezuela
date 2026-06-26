@@ -21,6 +21,9 @@ FOUND_PEOPLE_BOT_PUBLIC_API_URL=https://bot-production-ed0b.up.railway.app/api/v
 SOCIALCRAWL_API_KEY=
 FOUND_PEOPLE_BOT_INGEST_SECRET=
 FOUND_PEOPLE_BOT_INGEST_URL=https://bot-production-ed0b.up.railway.app/api/ingest
+TILTELY_VENEZUELA_TE_BUSCA_PAGES=5
+TILTELY_DESAPARECIDOS_API_PAGES=5
+TILTELY_ENCUENTRALOS_API_PAGES=5
 NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
 SENTRY_DSN=
@@ -46,6 +49,8 @@ Publish to the bot:
 ```bash
 FOUND_PEOPLE_BOT_INGEST_SECRET=... npm run ingest:found-people:bot -- --post-to-bot
 ```
+
+Tiltely-linked source scraping is part of the same ingestion process. It currently reads found/localized people from public citizen sources listed by `https://venezuela.tiltely.com/`, with per-source page limits controlled by `TILTELY_VENEZUELA_TE_BUSCA_PAGES`, `TILTELY_DESAPARECIDOS_API_PAGES`, and `TILTELY_ENCUENTRALOS_API_PAGES`.
 
 ## Development
 

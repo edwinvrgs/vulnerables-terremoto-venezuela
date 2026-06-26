@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { buildFoundPersonSocialQueries } from "./queries";
 import { extractFoundPerson, looksLikePersonName } from "./extract-person";
 import { searchGithubOcrCandidates } from "./ocr-github-source";
+import { searchTiltelyFoundPersonCandidates } from "./tiltely-source";
 import type { FoundPersonCandidate } from "./types";
 import { isHttpUrl } from "@/lib/security/request";
 
@@ -217,19 +218,20 @@ async function searchSocialCrawl(queryLimit: number): Promise<SearchProviderResu
 }
 
 export async function searchFoundPersonCandidates(queryLimit = 1): Promise<SearchProviderResult> {
-  const [social, githubOcr] = await Promise.all([
+  const [social, githubOcr, tiltely] = await Promise.all([
     searchSocialCrawl(queryLimit),
     searchGithubOcrCandidates(),
+    searchTiltelyFoundPersonCandidates(),
   ]);
 
   const byHash = new Map<string, SearchCandidateInput>();
-  for (const candidate of [...social.candidates, ...githubOcr.candidates]) {
+  for (const candidate of [...social.candidates, ...githubOcr.candidates, ...tiltely.candidates]) {
     byHash.set(candidate.sourceHash, candidate);
   }
 
   return {
     candidates: [...byHash.values()],
-    errors: [...social.errors, ...githubOcr.errors],
+    errors: [...social.errors, ...githubOcr.errors, ...tiltely.errors],
     rejected: social.rejected ?? [],
   };
 }
