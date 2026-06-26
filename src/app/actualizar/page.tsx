@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ActualizarForm } from "@/components/actualizar/ActualizarForm";
+import { Header } from "@/components/Header";
 
 export const metadata: Metadata = {
   title: "Actualizar mi reporte",
@@ -11,16 +11,7 @@ export const metadata: Metadata = {
 export default function ActualizarPage() {
   return (
     <>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="text-sm font-medium text-brand-700 hover:underline">
-            ← Inicio
-          </Link>
-          <span className="text-sm font-bold text-brand-800">
-            Ayuda Terremoto Venezuela
-          </span>
-        </div>
-      </header>
+      <Header backHref="/" hideNav />
 
       <main id="contenido" className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">
         <h1 className="text-2xl font-bold text-slate-900">

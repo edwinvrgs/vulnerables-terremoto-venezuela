@@ -5,6 +5,7 @@ import { StatCard } from "@/components/landing/StatCard";
 import { BarList, type BarItem } from "@/components/landing/BarList";
 import CompartirEnlace from "@/components/CompartirEnlace";
 import MapaPublicoLazy from "@/components/mapa/MapaPublicoLazy";
+import { Header } from "@/components/Header";
 import {
   CONDICIONES_MEDICAS,
   CONDICION_VIVIENDA,
@@ -44,42 +45,21 @@ export default async function Home() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <span className="font-bold text-brand-800">
-            Ayuda Terremoto Venezuela
-          </span>
-          <nav className="flex items-center gap-2">
-            <Link
-              href="/dashboard"
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Casos activos
-            </Link>
-            <Link
-              href="/estructuras"
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-            >
-              Mapa de daños
-            </Link>
-            <Link
-              href="/registro"
-              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-            >
-              Reportar
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
       <main id="contenido" className="flex-1">
         {/* Hero */}
-        <section className="bg-gradient-to-b from-brand-50 to-transparent">
-          <div className="mx-auto max-w-6xl px-4 py-12 text-center sm:py-16">
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+        <section className="relative overflow-hidden bg-gradient-to-b from-brand-50/30 via-white to-transparent py-14 sm:py-20">
+          {/* Subtle venezuelan flag pastel aura */}
+          <div className="absolute top-0 left-1/4 -z-10 h-72 w-72 rounded-full bg-yellow-100/30 blur-[90px]" />
+          <div className="absolute top-8 right-1/4 -z-10 h-72 w-72 rounded-full bg-blue-100/20 blur-[90px]" />
+          <div className="absolute top-16 left-1/3 -z-10 h-72 w-72 rounded-full bg-red-100/10 blur-[90px]" />
+          
+          <div className="mx-auto max-w-6xl px-4 text-center">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
               Reporta y coordina la ayuda
             </h1>
-            <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
+            <p className="mx-auto mt-4 max-w-2xl text-lg leading-relaxed text-slate-605">
               Si tú o un familiar resultaron afectados por el terremoto,
               repórtalo en menos de 5 minutos. Los coordinadores priorizan la
               ayuda según la urgencia de cada caso.
@@ -87,25 +67,25 @@ export default async function Home() {
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 href="/registro"
-                className="w-full rounded-xl bg-brand-600 px-6 py-3 text-center text-base font-semibold text-white shadow-sm hover:bg-brand-700 sm:w-auto"
+                className="w-full rounded-xl bg-brand-600 px-6 py-3 text-center text-base font-semibold text-white shadow-md hover:bg-brand-700 hover:shadow-lg transition-all active:scale-[0.98] sm:w-auto"
               >
                 Reportar una víctima
               </Link>
               <Link
                 href="/actualizar"
-                className="w-full rounded-xl border border-brand-300 px-6 py-3 text-center text-base font-semibold text-brand-700 hover:bg-brand-50 sm:w-auto"
+                className="w-full rounded-xl border border-slate-200 bg-white px-6 py-3 text-center text-base font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] sm:w-auto"
               >
                 Actualizar mi reporte
               </Link>
               <a
                 href="#compartir"
-                className="w-full rounded-xl border border-slate-300 px-6 py-3 text-center text-base font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto"
+                className="w-full rounded-xl border border-slate-200 bg-white px-6 py-3 text-center text-base font-semibold text-slate-600 shadow-sm hover:bg-slate-50 hover:border-slate-300 transition-all active:scale-[0.98] sm:w-auto"
               >
                 Compartir el formulario
               </a>
               <Link
                 href="/dashboard"
-                className="w-full rounded-xl border border-slate-300 px-6 py-3 text-center text-base font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-6 py-3 text-center text-base font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-all active:scale-[0.98] sm:w-auto"
               >
                 Acceso coordinadores
               </Link>
@@ -114,10 +94,10 @@ export default async function Home() {
         </section>
 
         {/* Mapa de daños — superficie pública de estructuras */}
-        <section className="mx-auto max-w-6xl px-4 pt-10 sm:pt-14">
+        <section className="mx-auto max-w-6xl px-4 pt-4 sm:pt-6">
           <Link
             href="/estructuras"
-            className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6 transition hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-6"
+            className="flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white p-6 transition-all duration-350 hover:border-brand-300 hover:shadow-md sm:flex-row sm:items-center sm:gap-6"
           >
             <span className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-brand-50 text-brand-700">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -148,36 +128,37 @@ export default async function Home() {
             Estadísticas generales
           </h2>
           {stats.atrapados > 0 && (
-            <div className="mb-6 rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-red-600">
+            <div className="mb-6 rounded-xl border-2 border-red-400 bg-red-50/70 px-5 py-4 shadow-sm animate-pulse-glow">
+              <p className="text-xs font-bold uppercase tracking-wider text-red-700">
                 Personas atrapadas bajo escombros
               </p>
-              <p className="mt-1 text-4xl font-bold text-red-600">
+              <p className="mt-1 text-4xl font-extrabold text-red-650">
                 {nf(stats.atrapados)}
               </p>
-              <p className="mt-1 text-sm text-red-700">
+              <p className="mt-1 text-sm text-red-700 font-medium">
                 {stats.atrapados === 1
                   ? "reporte con personas atrapadas"
                   : "reportes con personas atrapadas"}{" "}
-                — equipos de rescate prioricen estas ubicaciones!
+                — ¡equipos de rescate prioricen estas ubicaciones con urgencia!
               </p>
             </div>
           )}
           {/* Un único grid homogéneo: 9 tarjetas → 3×3 en desktop, todas del mismo tamaño */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <StatCard label="Reportes totales" value={nf(stats.total_reportes)} />
-            <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} />
-            <StatCard label="En refugios" value={nf(stats.en_refugio)} />
-            <StatCard label="En la calle" value={nf(stats.en_calle)} accent="text-urgente" />
+            <StatCard label="Reportes totales" value={nf(stats.total_reportes)} type="reportes" />
+            <StatCard label="Personas afectadas" value={nf(stats.personas_afectadas)} type="afectadas" />
+            <StatCard label="En refugios" value={nf(stats.en_refugio)} type="refugio" />
+            <StatCard label="En la calle" value={nf(stats.en_calle)} type="calle" accent="text-urgente" />
             <StatCard
               label="Casos médicos críticos"
               value={nf(stats.casos_medicos_criticos)}
+              type="criticos"
               accent="text-critica"
             />
-            <StatCard label="Niños en grupos" value={nf(stats.ninos_afectados)} />
-            <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} />
-            <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} />
-            <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} accent="text-critica" />
+            <StatCard label="Niños en grupos" value={nf(stats.ninos_afectados)} type="ninos" />
+            <StatCard label="Adultos mayores" value={nf(stats.ancianos_afectados)} type="ancianos" />
+            <StatCard label="Con discapacidad" value={nf(stats.discapacidad_afectados)} type="discapacidad" />
+            <StatCard label="Heridos graves" value={nf(stats.heridos_graves)} type="heridos" accent="text-critica" />
           </div>
           <p className="mt-5 text-xs text-slate-500">
             Datos actualizados: {actualizado}. Recarga la página para ver los más
