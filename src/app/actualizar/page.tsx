@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ActualizarForm } from "@/components/actualizar/ActualizarForm";
 
 export const metadata: Metadata = {
@@ -31,7 +32,9 @@ export default function ActualizarPage() {
         </p>
 
         <div className="mt-6">
-          <ActualizarForm />
+          <Suspense>
+            <ActualizarForm />
+          </Suspense>
         </div>
       </main>
     </>

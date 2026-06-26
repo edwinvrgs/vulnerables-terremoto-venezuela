@@ -330,10 +330,8 @@ function DetalleCaso({ caso, onUpdated }: { caso: CasoDashboard; onUpdated: () =
           <Dato label="Agua potable" value={caso.tiene_agua ? "Sí" : "No"} />
           <Dato label="Necesidades" value={(caso.necesidades ?? []).map((n) => labelFor(NECESIDADES, n)).join(", ")} />
         </Bloque>
-        <Bloque titulo="Salud y grupo">
+        <Bloque titulo="Salud">
           <Dato label="Lesión" value={labelFor(SEVERIDAD_LESION, caso.severidad_lesion)} />
-          <Dato label="Grupo" value={`${caso.num_ninos ?? 0} niños · ${caso.num_adultos ?? 0} adultos · ${caso.num_ancianos ?? 0} mayores`} />
-          <Dato label="Personas adicionales" value={String(caso.personas.length)} />
         </Bloque>
         <Bloque titulo="Notas internas">
           <p className="whitespace-pre-wrap text-slate-700">{caso.notas_internas || "Sin notas internas."}</p>

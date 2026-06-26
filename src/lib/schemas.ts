@@ -422,6 +422,114 @@ export const estructuraSchema = z
 
 export type EstructuraForm = z.infer<typeof estructuraSchema>;
 
+/* -------------------------------------------------------------------------- */
+/* Simplified damnificado registration (new one-person-per-record flow)       */
+/* -------------------------------------------------------------------------- */
+
+export const damnificadoSchema = z
+  .object({
+    nombre_completo: z.string().trim().min(2, "El nombre es obligatorio"),
+    cedula: z.string().trim().optional(),
+    telefono: telefonoOptional,
+    fecha_nacimiento: pastDateOptional,
+    sexo: optionalSelect(SEXO),
+
+    // Location
+    estado: z.string().optional(),
+    municipio: z.string().optional(),
+    parroquia: z.string().optional(),
+    sector: z.string().optional(),
+    direccion: z.string().trim().optional(),
+    lat: z.number().optional(),
+    lng: z.number().optional(),
+    precision_gps: z.number().optional(),
+    origen_ubicacion: z.enum(["gps", "geocodificada", "manual"]).optional(),
+
+    // Situation (required)
+    donde_esta: requiredSelect(DONDE_ESTA, "Indica dónde se encuentra la persona"),
+    nombre_refugio: z.string().optional(),
+
+    // Health (optional, expandable)
+    atrapado_escombros: z.boolean(),
+    esta_herido: z.boolean(),
+    severidad_lesion: optionalSelect(SEVERIDAD_LESION),
+    recibio_atencion: z.boolean(),
+    condiciones_medicas: multiSelect(CONDICIONES_MEDICAS),
+
+    // Secondary details (optional)
+    condicion_vivienda: optionalSelect(CONDICION_VIVIENDA),
+    pct_dano: z.number().int().min(0).max(100).optional(),
+    dias_comida: optionalSelect(DIAS_RESTANTES),
+    tiene_agua: z.boolean(),
+    tiene_electricidad: z.boolean(),
+    tiene_ropa: z.boolean(),
+    necesidades: multiSelect(NECESIDADES),
+    notas: z.string().optional(),
+
+    // Reporter (optional)
+    es_voluntario: z.boolean(),
+    nombre_voluntario: z.string().optional(),
+    telefono_voluntario: telefonoOptional,
+    org_voluntario: z.string().optional(),
+
+    // Bot API linkage (set when coming from bot search result)
+    fuente: z.enum(["manual", "bot_api"]),
+    fuente_externa_id: z.string().optional(),
+    fuente_externa_info: z.record(z.string(), z.unknown()).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.donde_esta === "refugio" && !d.nombre_refugio?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["nombre_refugio"], message: "Indica el nombre o dirección del refugio" });
+    }
+    if (d.esta_herido && !d.severidad_lesion) {
+      ctx.addIssue({ code: "custom", path: ["severidad_lesion"], message: "Indica la severidad de la lesión" });
+    }
+    if (d.es_voluntario && !d.nombre_voluntario?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["nombre_voluntario"], message: "Indica cómo te pueden contactar" });
+    }
+  });
+
+export type DamnificadoForm = z.infer<typeof damnificadoSchema>;
+
+export const defaultDamnificado: DamnificadoForm = {
+  nombre_completo: "",
+  cedula: "",
+  telefono: "",
+  fecha_nacimiento: "",
+  sexo: "",
+  estado: "",
+  municipio: "",
+  parroquia: "",
+  sector: "",
+  direccion: "",
+  lat: undefined,
+  lng: undefined,
+  precision_gps: undefined,
+  origen_ubicacion: undefined,
+  donde_esta: "",
+  nombre_refugio: "",
+  atrapado_escombros: false,
+  esta_herido: false,
+  severidad_lesion: "",
+  recibio_atencion: false,
+  condiciones_medicas: [],
+  condicion_vivienda: "",
+  pct_dano: undefined,
+  dias_comida: "",
+  tiene_agua: false,
+  tiene_electricidad: false,
+  tiene_ropa: false,
+  necesidades: [],
+  notas: "",
+  es_voluntario: false,
+  nombre_voluntario: "",
+  telefono_voluntario: "",
+  org_voluntario: "",
+  fuente: "manual",
+  fuente_externa_id: undefined,
+  fuente_externa_info: undefined,
+};
+
 export const defaultEstructura: EstructuraForm = {
   categoria: "",
   titulo: "",

@@ -3,6 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/supabase/database.types";
 
 export async function proxy(request: NextRequest) {
+  // Redirect old /desaparecidos route to the new search-first landing page
+  if (request.nextUrl.pathname === "/desaparecidos") {
+    return NextResponse.redirect(new URL("/", request.url), 301);
+  }
+
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
