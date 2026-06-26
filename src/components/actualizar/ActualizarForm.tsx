@@ -9,7 +9,6 @@ import {
   DIAS_RESTANTES,
   DONDE_ESTA,
   NECESIDADES,
-  labelFor,
 } from "@/lib/constants";
 
 type Fase = "buscar" | "editar" | "confirmado";
@@ -44,7 +43,7 @@ export function ActualizarForm() {
   const idParam = params.get("id");
 
   const [fase, setFase] = useState<Fase>("buscar");
-  const [buscando, setBuscando] = useState(false);
+  const [buscando, setBuscando] = useState(Boolean(idParam));
   const [buscarError, setBuscarError] = useState<string | null>(null);
 
   const [cedula, setCedula] = useState("");
@@ -62,7 +61,6 @@ export function ActualizarForm() {
 
   useEffect(() => {
     if (!idParam) return;
-    setBuscando(true);
     fetch(`/api/actualizar?id=${encodeURIComponent(idParam)}`)
       .then((r) => r.json() as Promise<{ caso?: Record<string, unknown>; error?: string }>)
       .then((data) => {

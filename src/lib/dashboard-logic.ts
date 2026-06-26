@@ -90,11 +90,29 @@ export function filtrarCasosDashboard<T extends CasoDashboardBase>(
     if (filtros.municipio && caso.municipio !== filtros.municipio) return false;
     if (filtros.necesidad && !(caso.necesidades ?? []).includes(filtros.necesidad)) return false;
     if (filtros.atrapados && !caso.atrapado_escombros) return false;
-    if (filtros.criticos && (caso.prioridad ?? 0) < 50 && caso.severidad_lesion !== "grave") return false;
+    if (filtros.criticos && !esCasoCritico(caso)) return false;
     if (filtros.sinAsignar && caso.coordinador_id) return false;
     if (filtros.sinGps && tieneCoordenadas(caso)) return false;
     return true;
   });
+}
+
+export function esCasoCritico(caso: Pick<CasoDashboardBase, "prioridad" | "severidad_lesion">): boolean {
+  return (caso.prioridad ?? 0) >= 50 || caso.severidad_lesion === "grave";
+}
+
+export function hayFiltrosDashboardActivos(filtros: FiltrosDashboard): boolean {
+  return Boolean(
+    normalizar(filtros.busqueda) ||
+    filtros.estado ||
+    filtros.municipio ||
+    filtros.estadoCaso ||
+    filtros.necesidad ||
+    filtros.atrapados ||
+    filtros.criticos ||
+    filtros.sinAsignar ||
+    filtros.sinGps,
+  );
 }
 
 export function tieneCoordenadas(caso: Pick<CasoDashboardBase, "lat" | "lng">): boolean {

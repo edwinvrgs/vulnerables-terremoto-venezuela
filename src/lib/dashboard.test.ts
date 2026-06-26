@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CasoDashboardBase } from "./dashboard-logic.ts";
 import {
+  esCasoCritico,
   filtrarCasosDashboard,
+  hayFiltrosDashboardActivos,
   ordenarCasosDashboard,
 } from "./dashboard-logic.ts";
 
@@ -55,4 +57,17 @@ test("filtra por busqueda, estado, necesidad y casos sin coordenadas", () => {
   });
 
   assert.deepEqual(result.map((c) => c.id), ["b"]);
+});
+
+test("considera critico un caso por prioridad alta o lesion grave", () => {
+  assert.equal(esCasoCritico({ ...base, prioridad: 60 }), true);
+  assert.equal(esCasoCritico({ ...base, prioridad: 10, severidad_lesion: "grave" }), true);
+  assert.equal(esCasoCritico({ ...base, prioridad: 10, severidad_lesion: null }), false);
+});
+
+test("detecta si hay filtros activos incluyendo busqueda y filtros avanzados", () => {
+  assert.equal(hayFiltrosDashboardActivos({}), false);
+  assert.equal(hayFiltrosDashboardActivos({ busqueda: "ana" }), true);
+  assert.equal(hayFiltrosDashboardActivos({ municipio: "Sucre" }), true);
+  assert.equal(hayFiltrosDashboardActivos({ criticos: true }), true);
 });
