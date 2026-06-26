@@ -28,6 +28,12 @@ export default async function Home() {
           </span>
           <nav className="flex items-center gap-2">
             <Link
+              href="/estructuras"
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+            >
+              Mapa de daños
+            </Link>
+            <Link
               href="/resumen"
               className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
             >
@@ -38,12 +44,6 @@ export default async function Home() {
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Casos activos
-            </Link>
-            <Link
-              href="/estructuras"
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-            >
-              Mapa de daños
             </Link>
             <Link
               href="/registro"
