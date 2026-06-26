@@ -1,27 +1,51 @@
-import { createPublicClient } from "@/lib/supabase/public";
 import type { PublicFoundPerson } from "./types";
 
-type PublicFoundPersonRow = {
-  nombre_completo: string;
-  informacion_relevante: string | null;
-  fuente_url: string;
+const DEFAULT_FOUND_PEOPLE_API_URL = "https://bot-production-ed0b.up.railway.app/api/v1/found-people";
+const MAX_PAGES = 50;
+
+type FoundPeopleApiPerson = {
+  fullName: string;
+  relevantInfo: string | null;
+  sourceUrl: string;
+};
+
+type FoundPeopleApiResponse = {
+  data?: FoundPeopleApiPerson[];
+  pagination?: {
+    page: number;
+    totalPages: number;
+  };
 };
 
 export async function getPersonasEncontradasPublicas(): Promise<PublicFoundPerson[]> {
+  const apiUrl = process.env.FOUND_PEOPLE_BOT_PUBLIC_API_URL ?? DEFAULT_FOUND_PEOPLE_API_URL;
+  const persons: PublicFoundPerson[] = [];
+
   try {
-    const supabase = createPublicClient();
-    const { data, error } = await supabase.rpc("personas_encontradas_publicas");
-    if (error || !data) {
-      if (error) console.error("personas_encontradas_publicas:", error.message);
-      return [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const url = new URL(apiUrl);
+      url.searchParams.set("page", String(page));
+      url.searchParams.set("pageSize", "10");
+
+      const response = await fetch(url, { next: { revalidate: 60 } });
+      if (!response.ok) {
+        console.error("found_people_bot_api:", response.status);
+        return persons;
+      }
+
+      const body = (await response.json().catch(() => ({}))) as FoundPeopleApiResponse;
+      persons.push(...(body.data ?? []).map((person) => ({
+        fullName: person.fullName,
+        relevantInfo: person.relevantInfo,
+        sourceUrl: person.sourceUrl,
+      })));
+
+      const totalPages = body.pagination?.totalPages ?? page;
+      if (page >= totalPages) break;
     }
-    return (data as PublicFoundPersonRow[]).map((person) => ({
-      fullName: person.nombre_completo,
-      relevantInfo: person.informacion_relevante,
-      sourceUrl: person.fuente_url,
-    }));
   } catch (error) {
-    console.error("personas_encontradas_publicas threw:", error);
-    return [];
+    console.error("found_people_bot_api threw:", error);
   }
+
+  return persons;
 }
