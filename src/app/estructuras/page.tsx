@@ -10,7 +10,6 @@ import { listarEstructuras, type Estructura } from "@/lib/estructuras";
 import {
   CATEGORY_ICON,
   IconAlert,
-  IconArrowLeft,
   IconPin,
   IconSearch,
   IconX,

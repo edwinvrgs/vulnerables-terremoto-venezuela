@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { Suspense } from 'react'
 import { ActualizarForm } from '@/components/actualizar/ActualizarForm'
 import { Header } from '@/components/Header'

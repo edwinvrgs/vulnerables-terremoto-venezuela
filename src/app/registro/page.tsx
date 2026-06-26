@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { Suspense } from 'react'
 import RegistroSimplificado from '@/components/registro/RegistroSimplificado'
+import { Header } from '@/components/Header'
 
 export const metadata: Metadata = {
   title: 'Registrar damnificado',

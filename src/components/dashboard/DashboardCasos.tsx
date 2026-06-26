@@ -86,6 +86,13 @@ export function DashboardCasos() {
     [casos, filtros],
   );
   const seleccionado = visibles.find((c) => c.id === seleccionadoId) ?? null;
+  const atrapados = casos.filter((c) => c.atrapado_escombros).length;
+  const criticos = casos.filter((c) => c.prioridad >= 50).length;
+  const hoy = casos.filter((c) => {
+    const d = new Date(c.created_at);
+    const now = new Date();
+    return d.toDateString() === now.toDateString();
+  }).length;
 
   function downloadBlob(content: string, filename: string, mimeType: string) {
     const blob = new Blob([`\ufeff${content}`], { type: `${mimeType};charset=utf-8` });
@@ -146,49 +153,80 @@ export function DashboardCasos() {
 
   return (
     <div className="space-y-5">
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Resumen label="Total" value={casos.length} />
-        <Resumen label="Atrapados" value={casos.filter((c) => c.atrapado_escombros).length} danger />
-        <Resumen label="Críticos" value={casos.filter((c) => c.prioridad >= 50).length} />
-        <Resumen label="Hoy" value={casos.filter((c) => { const d = new Date(c.created_at); const hoy = new Date(); return d.toDateString() === hoy.toDateString(); }).length} />
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Resumen label="Total" value={casos.length} hint="casos visibles en el tablero" />
+        <Resumen label="Atrapados" value={atrapados} tone="danger" hint="requieren respuesta inmediata" />
+        <Resumen label="Críticos" value={criticos} tone="warning" hint="prioridad 50 o superior" />
+        <Resumen label="Hoy" value={hoy} tone="neutral" hint="reportes creados hoy" />
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-        <input
-          value={filtros.busqueda ?? ""}
-          onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
-          placeholder="Buscar por nombre o número de caso"
-          className="w-full min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base"
-        />
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Filtros avanzados</summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <select value={filtros.estadoCaso ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, estadoCaso: e.target.value as EstadoCaso | "" }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
-              <option value="">Todos los estados</option>
-              {ESTADO_CASO.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
-            </select>
-            <input value={filtros.municipio ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, municipio: e.target.value }))} placeholder="Municipio" className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
-            <select value={filtros.necesidad ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, necesidad: e.target.value }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
-              <option value="">Todas las necesidades</option>
-              {NECESIDADES.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}
-            </select>
+      <section className="rounded-[1.25rem] border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start">
+          <div className="space-y-4">
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.35-4.35" />
+                </svg>
+              </div>
+              <input
+                value={filtros.busqueda ?? ""}
+                onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
+                placeholder="Buscar por nombre o número de caso"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-slate-50 py-3 pl-12 pr-4 text-base"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <FiltroRapido
+                label="Todos"
+                active={!filtros.atrapados && !filtros.criticos && !filtros.sinGps}
+                onClick={() => setFiltros((f) => ({ ...f, atrapados: false, criticos: false, sinGps: false }))}
+              />
+              <FiltroRapido label="Atrapados" active={!!filtros.atrapados} onClick={() => setFiltros((f) => ({ ...f, atrapados: !f.atrapados }))} />
+              <FiltroRapido label="Críticos" active={!!filtros.criticos} onClick={() => setFiltros((f) => ({ ...f, criticos: !f.criticos }))} />
+              <FiltroRapido label="Sin GPS" active={!!filtros.sinGps} onClick={() => setFiltros((f) => ({ ...f, sinGps: !f.sinGps }))} />
+              <span className="inline-flex min-h-10 items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-600">
+                {visibles.length} {visibles.length === 1 ? "caso filtrado" : "casos filtrados"}
+              </span>
+            </div>
+
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">Filtros avanzados</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <select value={filtros.estadoCaso ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, estadoCaso: e.target.value as EstadoCaso | "" }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
+                  <option value="">Todos los estados</option>
+                  {ESTADO_CASO.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
+                </select>
+                <input value={filtros.municipio ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, municipio: e.target.value }))} placeholder="Municipio" className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base" />
+                <select value={filtros.necesidad ?? ""} onChange={(e) => setFiltros((f) => ({ ...f, necesidad: e.target.value }))} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2.5 text-base">
+                  <option value="">Todas las necesidades</option>
+                  {NECESIDADES.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}
+                </select>
+              </div>
+            </details>
           </div>
-        </details>
+
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+            <button type="button" onClick={exportarCSV} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Exportar CSV</button>
+            <button type="button" onClick={exportarGeoJSON} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Exportar GeoJSON</button>
+          </div>
+        </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex gap-2">
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
           {(["lista", "mapa"] as Vista[]).map((v) => (
-            <button key={v} type="button" onClick={() => { setVista(v); setSeleccionadoId(null); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${vista === v ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>
+            <button key={v} type="button" onClick={() => { setVista(v); setSeleccionadoId(null); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${vista === v ? "bg-slate-900 text-white" : "text-slate-700"}`}>
               {v === "lista" ? "Lista" : "Mapa"}
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={exportarCSV} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">CSV</button>
-          <button type="button" onClick={exportarGeoJSON} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">GeoJSON</button>
-        </div>
-      </div>
+        <p className="text-sm text-slate-500">
+          {vista === "lista" ? "Selecciona un caso para ver el detalle" : "Explora la distribución en el mapa"}
+        </p>
+      </section>
 
       {loading && <p className="rounded-lg bg-white p-4 text-sm text-slate-600">Cargando casos...</p>}
       {error && <p className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-700">{error}</p>}
@@ -266,12 +304,45 @@ function CasosSinGPS({ casos, onSelect }: { casos: CasoDetail[]; onSelect: (id: 
   );
 }
 
-function Resumen({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
+function Resumen({
+  label,
+  value,
+  tone = "neutral",
+  hint,
+}: {
+  label: string;
+  value: number;
+  tone?: "neutral" | "danger" | "warning";
+  hint: string;
+}) {
+  const toneClass = {
+    neutral: "border-slate-200 bg-white text-slate-900",
+    danger: "border-red-200 bg-gradient-to-br from-red-50 to-white text-red-700",
+    warning: "border-amber-200 bg-gradient-to-br from-amber-50 to-white text-amber-700",
+  }[tone];
+
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className={`rounded-[1.25rem] border p-4 shadow-sm ${toneClass}`}>
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-bold sm:text-3xl ${danger ? "text-red-600" : "text-slate-900"}`}>{value}</p>
+      <p className="mt-1 text-2xl font-bold sm:text-3xl">{value}</p>
+      <p className="mt-2 text-xs text-slate-500">{hint}</p>
     </div>
+  );
+}
+
+function FiltroRapido({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`min-h-10 rounded-full px-3 text-sm font-semibold ${
+        active
+          ? "bg-brand-600 text-white"
+          : "border border-slate-200 bg-white text-slate-700"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -285,12 +356,16 @@ function CasoCard({
 }) {
   const visual = prioridadVisual(caso);
   return (
-    <article className={`rounded-xl border bg-white shadow-sm ${selected ? "border-brand-400 ring-2 ring-brand-100" : "border-slate-200"}`}>
+    <article className={`overflow-hidden rounded-[1.25rem] border bg-white shadow-sm transition ${selected ? "border-brand-400 ring-2 ring-brand-100" : "border-slate-200 hover:border-slate-300"}`}>
+      <div className={`h-1.5 w-full ${visual === "critica" ? "bg-red-500" : visual === "urgente" ? "bg-orange-500" : visual === "media" ? "bg-amber-400" : "bg-emerald-500"}`} />
       <button type="button" onClick={onSelect} className="block w-full p-4 text-left">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-slate-500">{caso.numero_caso}</p>
             <h3 className="text-lg font-bold text-slate-900">{nombreCaso(caso)}</h3>
+            <p className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+              {caso.fuente ?? "manual"} · {diasDesde(caso.created_at)}
+            </p>
           </div>
           <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClass[visual]}`}>Prioridad {caso.prioridad}</span>
         </div>

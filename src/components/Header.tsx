@@ -15,8 +15,8 @@ export interface HeaderProps {
 
 function VenezuelanFlag() {
   return (
-    <div 
-      className="flex flex-col w-6 h-4 overflow-hidden rounded-[3px] border border-slate-200/80 shadow-sm flex-shrink-0 select-none" 
+    <div
+      className="flex h-4 w-6 flex-shrink-0 select-none flex-col overflow-hidden rounded-[3px] border border-slate-200/80 shadow-sm"
       aria-label="Bandera de Venezuela"
       title="Venezuela"
     >
@@ -38,21 +38,21 @@ export function Header({
   backHref, 
   hideNav = false,
   actionHref = "/registro",
-  actionLabel = "Reportar",
-  actionLabelMobile = "Reportar víctima",
+  actionLabel = "Registrar",
+  actionLabelMobile = "Registrar damnificado",
   actionIcon
 }: HeaderProps) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
 
   const navItems = [
-    { name: "Inicio", href: "/" },
     { name: "Mapa de daños", href: "/estructuras" },
+    { name: "Resumen", href: "/resumen" },
     { name: "Casos activos", href: "/dashboard", hasPulse: true },
   ];
 
   return (
-    <header className="glass-header sticky top-0 z-40 border-b border-slate-200/80">
+    <header className="glass-header sticky top-0 z-40 border-b border-slate-200/70">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <div className="flex items-center gap-2.5">
           {backHref && (
@@ -73,9 +73,9 @@ export function Header({
             </Link>
           )}
           
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <VenezuelanFlag />
-            <Link href="/" className="font-bold text-slate-850 hover:text-brand-700 transition-colors">
+            <Link href="/" className="truncate font-bold text-slate-900 transition-colors hover:text-brand-700">
               Ayuda Terremoto Venezuela
             </Link>
           </div>
@@ -93,15 +93,15 @@ export function Header({
                     href={item.href}
                     className={`relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
                       isActive
-                        ? "bg-brand-50 text-brand-750"
-                        : "text-slate-600 hover:bg-slate-55 hover:text-slate-900"
+                        ? "bg-brand-50 text-brand-700"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                     }`}
                   >
                     {item.name}
                     {item.hasPulse && (
                       <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600 animate-pulse-glow"></span>
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>
+                        <span className="animate-pulse-glow relative inline-flex h-2 w-2 rounded-full bg-red-600"></span>
                       </span>
                     )}
                   </Link>
@@ -120,7 +120,7 @@ export function Header({
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setIsOpen(!isOpen)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-655 shadow-sm transition hover:bg-slate-50 sm:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 sm:hidden"
               aria-label="Abrir menú de navegación"
               aria-expanded={isOpen}
             >
@@ -158,8 +158,8 @@ export function Header({
                   </span>
                   {item.hasPulse && (
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-450 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600 animate-pulse-glow"></span>
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>
+                      <span className="animate-pulse-glow relative inline-flex h-2 w-2 rounded-full bg-red-600"></span>
                     </span>
                   )}
                 </Link>
