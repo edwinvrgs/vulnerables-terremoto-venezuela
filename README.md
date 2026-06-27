@@ -1,25 +1,53 @@
 # Vulnerables Terremoto Venezuela
 
-Mobile-first web app to coordinate earthquake disaster relief in Venezuela. It lets victims and volunteers submit reports, lets coordinators triage aid, and keeps the public informed through an aggregated map and statistics — all with zero PII on the public surface.
+[![CI](https://github.com/jesusareyesv/vulnerables-terremoto-venezuela/actions/workflows/ci.yml/badge.svg)](https://github.com/jesusareyesv/vulnerables-terremoto-venezuela/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Mobile-first web app for earthquake disaster-relief coordination in Venezuela. It helps affected people, volunteers, and coordinators report needs, review cases, publish aggregated public information, and keep sensitive data away from public surfaces by default.
+
+> **Safety principle:** collect only what is needed, expose only what has been intentionally reviewed, and never put service-role credentials or raw personal data in public/client code.
 
 **Live:** deployed on Vercel · backed by Supabase (`kukibbonbqqqyxvglqdn`)
 
 ---
 
-## Three surfaces
+## What the project does
 
-| Route | Audience | Auth | Status |
-|---|---|---|---|
-| `/` | Public | None — aggregate stats + map only, zero PII | Live |
-| `/registro` | Victims / volunteers | None — multi-step form, offline-capable | Live |
-| `/actualizar` | Victims | None — cédula + case number as capability token | Live |
-| `/dashboard` | Aid coordinators | Public request page; approved coordinators see cases | Built MVP |
+- Lets affected people submit disaster-relief reports from a mobile-friendly form.
+- Supports offline draft saving and queued submission retry when the browser comes back online.
+- Shows public aggregate information without exposing raw victim/coordinator data.
+- Provides coordinator workflows for triage and follow-up.
+- Includes public reporting flows for damaged structures and missing people.
+- Uses Supabase RLS and SECURITY DEFINER RPCs to keep data access explicit and auditable.
+
+---
+
+## Main routes
+
+| Route | Audience | Auth | Purpose |
+| --- | --- | --- | --- |
+| `/` | Public | None | Landing page with public aggregate information |
+| `/registro` | Affected people / volunteers | None | Multi-step relief report form |
+| `/actualizar` | People who already reported | Cédula + case number capability | Self-update an existing case |
+| `/dashboard` | Coordinators | Public access request + approved login | Coordinator triage entry point |
+| `/dashboard/public` | Coordinators / public operators | Depends on flow | Public dashboard surface |
+| `/estructuras` | Public | None | Browse reported structures/buildings |
+| `/estructuras/reportar` | Public | None | Report an affected structure |
+| `/desaparecidos` | Public | None | Missing/found people search surface |
+| `/resumen` | Public | None | Summary view |
 
 ---
 
 ## Stack
 
-**Next.js 16** (App Router, Turbopack, `src/`) · React 19 · TypeScript · **Tailwind v4** (CSS-first, no config file) · Supabase (`@supabase/ssr` + `@supabase/supabase-js`) · React Hook Form + **Zod v4** · **react-leaflet v5** + OpenStreetMap · `qrcode` (server-rendered SVG) · Cloudflare Turnstile · Sentry · ESLint 9 flat config
+- **Next.js 16** App Router + React 19 + TypeScript
+- **Tailwind CSS v4**
+- **Supabase** (`@supabase/ssr`, `@supabase/supabase-js`, RLS, RPCs)
+- React Hook Form + Zod v4
+- React Leaflet + OpenStreetMap
+- Cloudflare Turnstile
+- Sentry
+- ESLint 9 flat config
 
 ---
 
@@ -33,118 +61,89 @@ npm install
 
 ### 2. Configure environment
 
-Copy `.env.example` to `.env.local` and fill in the values:
-
 ```bash
 cp .env.example .env.local
 ```
 
+Fill the values in `.env.local`:
+
 | Variable | Required | Description |
-|---|---|---|
+| --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | `sb_publishable_…` key (not the legacy anon JWT) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | No | Cloudflare Turnstile site key — omit to skip CAPTCHA in dev |
-| `TURNSTILE_SECRET_KEY` | No | Cloudflare Turnstile secret — omit to skip CAPTCHA in dev |
-| `NEXT_PUBLIC_SENTRY_DSN` | No | Sentry DSN — only active in production |
-| `SENTRY_ORG` | No | Sentry org slug |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Public Supabase publishable/anon key |
+| `NEXT_PUBLIC_SITE_URL` | Yes | Public site URL; use `http://localhost:3000` locally |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | No | Cloudflare Turnstile site key; omit locally to skip CAPTCHA |
+| `TURNSTILE_SECRET_KEY` | No | Cloudflare Turnstile secret key |
+| `NEXT_PUBLIC_SENTRY_DSN` | No | Sentry DSN; only active when configured |
+| `SENTRY_ORG` | No | Sentry organization slug |
 | `SENTRY_PROJECT` | No | Sentry project slug |
 | `SENTRY_AUTH_TOKEN` | No | Sentry auth token for source maps |
-| `CRON_SECRET` | No | Bearer token for the `/api/cron/retention` endpoint |
+| `CRON_SECRET` | No | Bearer token for `/api/cron/*` routes |
+| `ESTRUCTURAS_HASH_SALT` | Production recommended | Salt for anti-abuse hashes in the structures flow |
 
-### 3. Set up the database
+Do **not** put `service_role` keys, real personal data, or production secrets in client-visible `NEXT_PUBLIC_*` variables.
 
-Paste `supabase/schema.sql` into the Supabase SQL Editor and run it (idempotent). Until you do, the landing page shows zeros and form submissions fail — both are handled gracefully. See `supabase/README.md` for details.
+### 3. Set up Supabase
 
-### 4. Run the dev server
+Apply `supabase/schema.sql` in the Supabase SQL Editor for a development project. The schema is designed to be idempotent. See [`supabase/README.md`](supabase/README.md) for database setup notes.
+
+### 4. Run locally
 
 ```bash
 npm run dev
 ```
 
+Open <http://localhost:3000>.
+
 ---
 
-## Commands
+## Useful commands
 
 ```bash
-npm run dev      # dev server (Turbopack)
-npm run build    # production build (also typechecks)
-npm run start    # serve the production build
-npm run lint     # ESLint
-npx tsc --noEmit # typecheck only
+npm run dev       # Start the development server
+npm run lint      # Run ESLint
+npx tsc --noEmit  # Typecheck only
+npm run build     # Production build
+npm run start     # Serve the production build
 ```
 
 ---
 
 ## Project structure
 
-```
+```text
 src/
-  app/                  # Next.js App Router pages + API routes
-    api/
-      geocode/          # Nominatim proxy (adds User-Agent, 1h cache)
-      submit/           # Registration submission + Turnstile verification
-      actualizar/       # Victim self-update (POST=lookup, PATCH=save)
-      cron/retention/   # Weekly data-retention job
-    actualizar/         # /actualizar page
-    dashboard/          # /dashboard public access + coordinator triage
-    registro/           # /registro page
-    page.tsx            # / landing page (ISR, revalidate=60)
-  components/
-    actualizar/         # ActualizarForm
-    form/               # Reusable accessible field primitives
-    registro/           # Wizard + one component per step + BloqueMedico
-  data/
-    venezuela.ts        # Estado → municipio dataset (24 / 335)
-  lib/
-    age.ts              # calcularEdad, grupoEtario
-    case.ts             # VEN-YYYY-XXXXXXXX case number generator
-    constants.ts        # Canonical Spanish-slug option sets (in sync with schema.sql)
-    draft.ts            # localStorage autosave
-    geocoding.ts        # Forward + reverse geocoding via /api/geocode proxy
-    schemas.ts          # Zod schemas shared between client and server
-    stats.ts            # Public aggregate reads (calls SECURITY DEFINER RPCs)
-    submit.ts           # enviarReporte: online→API route, offline→queue
-    supabase/
-      client.ts         # Browser client (anon inserts)
-      server.ts         # Cookie-based SSR client (dashboard/auth)
-      public.ts         # Cookieless client (ISR-cached public reads)
-      database.types.ts # Type placeholder — replace with generated types (see below)
+  app/                 # Next.js routes and API endpoints
+  components/          # Reusable UI and feature components
+  data/                # Static domain datasets
+  lib/                 # Shared domain logic, schemas, Supabase clients
 supabase/
-  schema.sql            # Full DB schema, RLS, triggers, RPCs — apply manually
-  README.md             # Setup instructions
+  schema.sql           # Database schema, RLS, triggers, RPCs
+  estructuras.sql      # Structures feature SQL
+  seed_estructuras.sql # Optional seed data for structures
 docs/
-  REQUIREMENTS.md       # Functional spec (authoritative for product decisions)
-  TECH_STACK.md         # Original technical plan
-  plans/
-    STATUS.md           # Living roadmap (done / remaining / out of scope)
-    CHANGELOG.md        # History of changes
+  REQUIREMENTS.md      # Functional requirements and product decisions
+  TECH_STACK.md        # Original technical plan
+  plans/               # Status and changelog notes
 ```
 
 ---
 
 ## Architecture notes
 
-**Spanish is the domain language.** Tables, columns, and enum values are Spanish slugs. The canonical option sets live in `src/lib/constants.ts` and must stay in sync with `supabase/schema.sql`.
-
-**Two public clients.** `public.ts` is cookieless and used only for ISR-cached reads on `/`. `client.ts` is the browser client for anon inserts. Never use the service role key in app code.
-
-**Anon submissions generate their own UUIDs** client-side (`crypto.randomUUID()`) because anon can INSERT but not SELECT — `.insert().select()` would fail under RLS.
-
-**Priority score** is recomputed by a single `BEFORE INSERT/UPDATE` trigger on `casos`. Child table changes (personas, conditions) "touch" the parent to re-fire it.
-
-**Offline (Phase 1).** Draft autosaved to localStorage. Completed-but-unsent submissions queued in `pending_submissions_v1` and flushed on the `online` event.
-
-**Geocoding** goes through `/api/geocode` (server-side proxy) to satisfy Nominatim's User-Agent requirement and avoid the provider URL leaking into the browser bundle.
-
-**Victim self-update** uses capability-style auth: knowing cédula + case number is sufficient to update the record. Handled by `SECURITY DEFINER` RPCs (`obtener_caso_propio`, `actualizar_caso`) — anon never touches `casos` directly.
-
-**Coordinator dashboard** is public at `/dashboard` for access requests and magic-link login. Raw victim data is available only to authenticated users with an active row in `coordinadores_aprobados`; RLS uses `es_coordinador_aprobado()` so a generic authenticated session is not enough.
+- **Spanish is the domain language.** Database tables, columns, enum values, and core user-facing concepts use Spanish names.
+- **Public pages should not expose raw sensitive data by default.** Aggregated and reviewed data is preferred for public surfaces.
+- **Supabase clients are intentionally separated.** Browser/client code uses public keys only. Service-role keys must stay server-side and should not be used unless absolutely necessary.
+- **RLS is part of the product boundary.** If you change RLS policies or SECURITY DEFINER RPCs, document the impact in the PR.
+- **Capability-style self-update** uses cédula + case number for affected people to update their own report.
+- **Offline support matters.** Registration flows should remain mobile-first and resilient to unstable connectivity.
+- **Geocoding is proxied server-side** to satisfy provider requirements and avoid leaking implementation details into the browser bundle.
 
 ---
 
-## Generating DB types
+## Generating Supabase types
 
-Replace the placeholder with real types whenever the schema changes:
+Replace the placeholder types whenever the schema changes:
 
 ```bash
 npx supabase login
@@ -154,16 +153,35 @@ npx supabase gen types typescript --project-id kukibbonbqqqyxvglqdn \
 
 ---
 
-## Docs
+## Contributing
 
-- `docs/REQUIREMENTS.md` — functional spec (authoritative for product decisions)
-- `docs/TECH_STACK.md` — original technical plan (code + `CLAUDE.md` win on conflicts)
-- `docs/plans/STATUS.md` — living roadmap
-- `docs/plans/CHANGELOG.md` — history of changes
+Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+
+Before submitting, run:
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+For security or privacy issues, do **not** open a public issue. Follow [`SECURITY.md`](SECURITY.md).
 
 ---
 
-## Colaboradores
+## Code of conduct
+
+This project is intended to help people affected by a disaster. Contributors are expected to communicate respectfully and protect the dignity and privacy of affected communities. See [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+---
+
+## License
+
+This project is proposed under the [MIT License](LICENSE). Maintainers should confirm the license before accepting external contributions at scale.
+
+---
+
+## Collaborators
 
 <table>
   <tr>
@@ -210,4 +228,4 @@ npx supabase gen types typescript --project-id kukibbonbqqqyxvglqdn \
 
 ## Contact
 
-Issues or questions: [jesusareyesv.ve@gmail.com](mailto:jesusareyesv.ve@gmail.com)
+Questions: [jesusareyesv.ve@gmail.com](mailto:jesusareyesv.ve@gmail.com)

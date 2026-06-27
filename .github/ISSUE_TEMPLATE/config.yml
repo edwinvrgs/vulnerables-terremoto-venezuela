@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security or privacy vulnerability
+    url: mailto:jesusareyesv.ve@gmail.com
+    about: Please report vulnerabilities, leaked secrets, RLS issues, or PII exposure privately.
